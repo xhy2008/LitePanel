@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,6 +69,45 @@ func TestFrontendRouteStillFallsBackToIndex(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), `<div id="app">`) {
 			t.Errorf("%s 应返回 index.html", p)
+		}
+	}
+}
+
+// 静态资源要能被浏览器长期缓存，index.html 必须每次校验。
+//
+// 起因：面板挂着几天、标签页被浏览器回收后重新加载，第一步就是重新拉
+// 几百 KB 的 JS/CSS —— 因为 go:embed 的文件 ModTime 是零值，
+// http.FileServer 既不发 Last-Modified 也不发 ETag，浏览器手里没有任何
+// 凭据可用。构建产物是内容哈希命名的，本来就可以永久缓存。
+//
+// 而 index.html 恰恰相反：它是"这一版资源叫哪几个名字"的唯一来源。
+// 缓存住它，升级后浏览器会去拉已经删掉的旧 hash（404）→ 白屏。
+func TestStaticAssetCaching(t *testing.T) {
+	sub, err := webdist.Dist()
+	if err != nil {
+		t.Fatalf("webdist.Dist: %v", err)
+	}
+	r := api.NewRouter(sub, api.AuthDeps{})
+
+	// 找一个真实存在的构建产物
+	ents, err := fs.ReadDir(sub, "assets")
+	if err != nil || len(ents) == 0 {
+		t.Fatalf("构建产物里没有 assets/: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/"+ents[0].Name(), nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("资产应 200, got %d", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("哈希命名的资产应可永久缓存, Cache-Control=%q", cc)
+	}
+
+	for _, p := range []string{"/", "/files"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") {
+			t.Errorf("%s 是入口 HTML，必须每次校验, Cache-Control=%q", p, cc)
 		}
 	}
 }

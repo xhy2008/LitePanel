@@ -34,6 +34,10 @@ type Frame struct {
 	D   json.RawMessage `json:"d,omitempty"`
 }
 
+// pongItem 是 ping 的固定回帧。预编码：心跳是唯一一条"每秒都可能发生"
+// 的下行帧，为它做一次 json.Marshal 没有必要。
+var pongItem = outItem{mt: websocket.TextMessage, payload: []byte(`{"t":"pong"}`)}
+
 type outItem struct {
 	mt      int
 	payload []byte
@@ -345,6 +349,18 @@ func (c *Client) readPump() {
 			c.hub.subscribe(c, f.Ch)
 		case "unsub":
 			c.hub.unsubscribe(c, f.Ch)
+		case "ping":
+			// 客户端存活探测（设计 15 节要求客户端每 25s 发一次）。
+			//
+			// 为什么必须由**客户端**发起而不是只靠服务端的 ping：TCP 半开
+			// 连接上，服务端每 25s 的 ping 会一路写进黑洞，浏览器那边什么
+			// 都收不到也不会报错 —— 面板就这么"以为自己在线"过一整天。
+			// 客户端发 ping、等 pong，是浏览器唯一能自己判死的手段。
+			//
+			// 回的是普通文本帧而不是 websocket.PongMessage：浏览器 JS 拿不到
+			// 协议级 pong（onmessage 不会触发），用控制帧等于让前端永远等不到
+			// 回音，看门狗会在连接完好的情况下反复重连。
+			c.trySend(pongItem)
 		default:
 			c.sendErr(f.Ch, "不支持的帧类型: "+f.T)
 		}

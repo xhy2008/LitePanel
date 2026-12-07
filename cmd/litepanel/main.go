@@ -30,6 +30,33 @@ import (
 	"litepanel/internal/ws"
 )
 
+// idleTimeout 是空闲长连接的服务端回收时间。
+//
+// 起点症状：面板开着不动几天，回来点"上传"/"下载"这类要**新开一次请求**
+// 的动作，浏览器要愣很久才有反应（download 的另存为/下载条目更是要等到
+// 服务端回响应头才出现）。
+//
+// 成因不在面板的处理速度，而在"谁知道这条 TCP 已经死了"。服务端原来完全
+// 不设 IdleTimeout：Go 的规则是 IdleTimeout=0 就回落到 ReadTimeout，而
+// ReadTimeout 也是 0（不能设，分块上传的请求体可能读几分钟），于是
+// **服务端永远不关空闲长连接**。浏览器那头一旦休眠/换网/被 NAT 回收，
+// 它手里那条连接就是个黑洞；复用它发出去的请求要等内核重传超时
+// （十几秒起步）才会被换到新连接上重试。这正是"过几天就卡一下"的来源：
+// 放一天不动的时间越长，连接越可能在中间被回收掉。
+//
+// 60s 是"足够让正常人翻着页面不发请求"与"死连接不会躺太久"的折中。
+// 它只在**请求与请求之间**计时，不影响正在传的大文件。
+const idleTimeout = 60 * time.Second
+
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       idleTimeout,
+	}
+}
+
 func main() {
 	configPath := flag.String("config", defaultConfigPath(), "配置文件路径")
 	listenOverride := flag.String("listen", "", "覆盖配置中的监听地址（调试用）")
@@ -96,11 +123,7 @@ func main() {
 		fatal("前端产物不可用: %v", err)
 	}
 
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           api.NewRouter(sub, deps),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	srv := newHTTPServer(addr, api.NewRouter(sub, deps))
 
 	go func() {
 		if err := listenAndServeTLSOrPlain(srv, cfg); err != nil && !errors.Is(err, http.ErrServerClosed) {

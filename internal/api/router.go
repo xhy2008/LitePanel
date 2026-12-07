@@ -262,6 +262,13 @@ func spaHandler(static fs.FS, fileServer http.Handler) http.Handler {
 		if p != "" && p != "index.html" {
 			if f, err := static.Open(p); err == nil {
 				_ = f.Close()
+				// 构建产物是内容哈希命名的（app-3f2a1c.js），换一个字节就
+				// 换一个名字 —— 它们可以永久缓存。不设这个头时，go:embed
+				// 的文件 ModTime 是零值，http.FileServer 既不发 Last-Modified
+				// 也不发 ETag，浏览器只能每次整份重下：面板放几天、标签被
+				// 浏览器回收后再回来，第一步就是重新拉几百 KB 的 JS/CSS，
+				// 然后才轮到你点的那一下。
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				fileServer.ServeHTTP(w, req)
 				return
 			}
@@ -281,6 +288,10 @@ func spaHandler(static fs.FS, fileServer http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// index.html **不能**缓存：它是"资源文件名"的唯一来源。缓存住它，
+		// 升级之后浏览器会一直加载已删除的旧 hash 资源（server 回 404），
+		// 表现是升级完白屏 —— 那正是下面 looksLikeAsset 那条注释在防的事。
+		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(index)
 	})
 }

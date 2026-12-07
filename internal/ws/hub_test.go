@@ -91,6 +91,28 @@ func TestUnauthenticatedHandshakeRejected(t *testing.T) {
 	}
 }
 
+// 客户端心跳要能拿到回音。
+//
+// 这条测试守的是"浏览器能不能自己判死"这个能力：前端发 {"t":"ping"}，
+// 必须收到一条普通文本帧（不是协议级 pong —— 浏览器的 onmessage 根本
+// 看不见控制帧）。回帧一旦变成 websocket.PongMessage，前端看门狗会在
+// 连接完全正常的情况下每 45 秒重连一次，而那看起来像"面板老是闪一下"。
+func TestPingGetsPong(t *testing.T) {
+	f := newHubFixture(t, true)
+	c := f.dial()
+	if err := c.WriteMessage(websocket.TextMessage, []byte(`{"t":"ping"}`)); err != nil {
+		t.Fatal(err)
+	}
+	msg := readJSON(t, c, 2*time.Second)
+	if !strings.Contains(msg, `"t":"pong"`) {
+		t.Fatalf("ping 应回一条 pong 文本帧, got %s", msg)
+	}
+	// ping 不是订阅：不能顺手把客户端塞进任何频道。
+	if n := f.hub.SubscriberCount("metrics") + f.hub.SubscriberCount("services"); n != 0 {
+		t.Fatalf("ping 不该产生订阅, got %d", n)
+	}
+}
+
 func TestSubscribeReceivesBroadcast(t *testing.T) {
 	f := newHubFixture(t, true)
 	c := f.dial()

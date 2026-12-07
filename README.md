@@ -123,6 +123,7 @@ make smoke-restart                          # kill -9 后 tmux 会话存活（D5
 | 下载页报"失败/未授权"，但 aria2 的 RPC 手动 curl 正常 | 面板 config 里没 `aria2_rpc_secret`（缺=按无 token 发，被 aria2 拒） | `printf '\naria2_rpc_secret = "%s"\n' "$(sed -n 's/^A2_RPC_SECRET=//p' /etc/litepanel/aria2.env)" >> /etc/litepanel/config.toml && systemctl restart litepanel` |
 | 首启不知道密码 | 一次性密码不落文件，只打一次 journald | `journalctl -u litepanel -n 5` |
 | 面板重启后自己托管的服务全停了 | 设计 R1 既知行为（command 型服务随面板进程组退出）；systemd 型与 tmux 终端不受影响 | 服务页手动拉起 |
+| 放几天不动，回来点"上传/下载"要愣很久（下载条目/另存为对话框过很久才出现） | 浏览器手里那些空闲连接在中间（休眠、换网、NAT 回收、tailscale 重连）已经死了，服务端原来也永不回收（没设 IdleTimeout），复用死连接发出的第一个请求要等内核重传超时 | 已修：服务端 `IdleTimeout=60s` 主动回收；WS 客户端按设计 15 节每 25s 心跳、45s 收不到任何帧即判死重连，回前台/恢复网络立刻验活。若仍慢，看是不是标签页被浏览器回收后正在整页重载（静态资源已加长期缓存头） |
 
 `install.sh` 已能自动拦前两条（启动门禁预检）与第三条（secret 缺失/分家
 告警）；报错里的修复命令可直接复制。
