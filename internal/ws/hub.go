@@ -58,8 +58,6 @@ type Hub struct {
 	joinCB  map[string]func(*Client, string)
 	binCB   map[string]func(*Client, string, []byte) // 前缀 -> 入站二进制处理器
 	seq     atomic.Uint64
-
-	closed atomic.Bool
 }
 
 func NewHub() *Hub {

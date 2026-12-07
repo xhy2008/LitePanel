@@ -309,14 +309,27 @@ func TestListSessionsForReconcile(t *testing.T) {
 	}
 }
 
-// TestHistoryLimitApplied：HistoryLimit 要真的生效。探针实测
-// new-session **之前** set -g 与建完之后 set -t 都可行，这里钉住行为。
+// TestHistoryLimitApplied：HistoryLimit 要真的生效。
+//
+// 这里查的是 **pane** 的值（#{history_limit}），不是 show-options 的
+// session 值 —— 两者在 tmux ≥3.5 会分家：pane 在创建那一刻拷一份，
+// 事后 set-option -t 只改 session 选项、pane 纹丝不动（所以旧写法
+// 能过 show-options 却静默空转）。这条断言就是这么揪出来的。
 func TestHistoryLimitApplied(t *testing.T) {
 	tmuxReady(t)
+	before, beforeKnown := globalHistoryLimit(testBin)
 	s := newTestSession(t, SessionOpts{HistoryLimit: 1234})
 	got := tmuxOut(t, "display-message", "-t", s.Name(), "-p", "#{history_limit}")
 	if strings.TrimSpace(got) != "1234" {
-		t.Fatalf("history-limit 应为 1234, got %q", got)
+		t.Fatalf("pane 的 history-limit 应为 1234, got %q", got)
+	}
+	// 全局缺省必须改回去：生效只能靠“建 pane 前设全局”，但代价不能
+	// 让别人未来的 pane 凭空变掉。
+	if beforeKnown {
+		after, _ := globalHistoryLimit(testBin)
+		if after != before {
+			t.Fatalf("全局 history-limit 未还原: %q → %q", before, after)
+		}
 	}
 }
 

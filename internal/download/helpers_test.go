@@ -63,12 +63,6 @@ func (r *rpcRecorder) last() (RPCRequest, http.Header) {
 	return r.calls[len(r.calls)-1], r.hdr[len(r.hdr)-1]
 }
 
-func (r *rpcRecorder) count() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return len(r.calls)
-}
-
 // newTestClient 建一个连到假 aria2 的 Client。resp 决定"aria2 对每个方法
 // 回什么"，nil 表示"这个 method 不存在"（回 JSON-RPC -32601）。
 func newTestClient(t *testing.T, resp func(method string, params []any) any, secret string) (*Client, *rpcRecorder) {

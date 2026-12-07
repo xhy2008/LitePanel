@@ -469,8 +469,6 @@ func TestTrashEndpointsNotWired(t *testing.T) {
 
 // ---------- 助手 ----------
 
-func (h *trashHarness) root(rel string) string { return filepath.Join(h.disk, rel) }
-
 func onlyTrashID(t *testing.T, res *http.Response) string {
 	t.Helper()
 	defer res.Body.Close()
@@ -500,6 +498,9 @@ var _ = time.Second // 预留给将来的定时清理端点测试
 // 触发方式用真实文件系统：把盘根 chmod 0500，删除其子目录里的文件，
 // 于是"移出"可以而"建回收站"必然 EACCES（本机实测的权限模型）。
 func TestDeleteTrashUnwritableMapsToCode(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视权限位，造不出不可写的盘根")
+	}
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

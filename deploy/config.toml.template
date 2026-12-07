@@ -19,12 +19,9 @@ db_path = "/var/lib/litepanel/litepanel.db"
 # 签证书任选其一：
 #   自签（最简单，install.sh 可代做）：见 README "HTTPS" 一节
 #   tailscale cert 签发到文件，再把路径填这里
-# 注意：tailscale_cert=true 只免除配置校验里的路径非空检查，监听仍要
-# 真实的 cert_file/key_file —— 两个都要填。
 enabled = false
 cert_file = ""
 key_file = ""
-tailscale_cert = false
 
 # aria2（设计 D16：aria2 由 systemd 的 aria2.service 常驻托管，面板只连它）。
 # 这两项必须与 /etc/litepanel/aria2.env 和 aria2.service 保持一致；

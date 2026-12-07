@@ -72,7 +72,6 @@ type fakeAria2 struct {
 	up    websocket.Upgrader
 	mu    sync.Mutex
 	conns []*websocket.Conn
-	reqs  []map[string]any // 桥发过来的 RPC 请求（重连后补状态用的）
 	// dropOnConnect：一连上就掐断，用来测“反复重连 + 退避”。
 	dropOnConnect bool
 	// onConnect 在每次连接建立时调用（推送、或故意断开以模拟掉线）。
@@ -124,12 +123,6 @@ func (f *fakeAria2) connCount() int {
 	return len(f.conns)
 }
 
-func (f *fakeAria2) requests() []map[string]any {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]map[string]any(nil), f.reqs...)
-}
-
 // notify 按 aria2 的**真实**格式推一条通知。
 //
 // 形状是实测出来的（aria2 1.37.0，见 dev/aria2probe 抓到的原始报文）：
@@ -174,28 +167,6 @@ func (f *fakeAria2) notifyNested(method string, gid string) {
 	f.mu.Unlock()
 	for _, c := range conns {
 		_ = c.WriteMessage(websocket.TextMessage, mustJSON(body))
-	}
-}
-
-// serveRequests 让假 aria2 回应桥发来的 RPC（重连补状态要发 tellActive）。
-func (f *fakeAria2) serveRequests(result any) {
-	f.mu.Lock()
-	f.onConnect = func(fa *fakeAria2, c *websocket.Conn) {
-		for {
-			_, raw, err := c.ReadMessage()
-			if err != nil {
-				return
-			}
-			var req map[string]any
-			_ = json.Unmarshal(raw, &req)
-			fa.mu.Lock()
-			fa.reqs = append(fa.reqs, req)
-			res := result
-			fa.mu.Unlock()
-			_ = c.WriteMessage(websocket.TextMessage, mustJSON(map[string]any{
-				"jsonrpc": "2.0", "id": req["id"], "result": res,
-			}))
-		}
 	}
 }
 

@@ -304,16 +304,6 @@ func (s *Service) OpenControl() OpenControl {
 	return func(id int64) (*Session, error) { return s.Attach(context.Background(), id) }
 }
 
-func (s *Service) tmuxSessions(ctx context.Context) ([]string, error) {
-	if _, err := exec.LookPath(s.bin); err != nil {
-		// LookPath 失败时 ListSessions 会回非零退出 + "no server running"，
-		// 那是"没会话"而不是"坏了"。这里显式区分，避免把没装 tmux
-		// 当成一次普通查询失败。
-		return nil, fmt.Errorf("找不到 tmux(%s): %w", s.bin, err)
-	}
-	return ListSessions(s.bin, TmuxPrefix)
-}
-
 // 编译期钉子：Service 必须满足 API 层声明的 TermSessions 接口。
 // 没有它，"API 测试用替身全绿、真实现签名对不上"会一路拖到装配层才炸。
 var _ interface {

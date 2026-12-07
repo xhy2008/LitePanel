@@ -637,18 +637,16 @@ func TestPoolProgressReportHonorsCancel(t *testing.T) {
 	e := newPoolEnv(t, 1)
 	e.svc.wakeInterval = time.Hour
 	e.svc.executor = func(ctx context.Context, j Job, report func(int64, int) error) error {
-		for {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			default:
-			}
-			if err := report(1<<20, 0); err != nil {
-				return err // 节流层把取消传回来
-			}
-			e.clk.advance(30 * time.Second) // 越过 200ms 阈值
-			return report(2<<20, 0)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
 		}
+		if err := report(1<<20, 0); err != nil {
+			return err // 节流层把取消传回来
+		}
+		e.clk.advance(30 * time.Second) // 越过 200ms 阈值
+		return report(2<<20, 0)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -17,6 +17,6 @@ web/coverage/
 # 杂项
 .scratch/
 
-# pi 会话日志与误存响应
-/pi.jsonl
+# 会话/日志类导出与误存的 HTTP 响应（不会有人想要它们进仓库）
+*.jsonl
 /JSON

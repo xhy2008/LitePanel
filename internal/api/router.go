@@ -281,6 +281,6 @@ func spaHandler(static fs.FS, fileServer http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, string(index))
+		_, _ = w.Write(index)
 	})
 }

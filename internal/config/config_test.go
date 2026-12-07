@@ -61,7 +61,8 @@ func TestValidateTable(t *testing.T) {
 			c.Listen = "0.0.0.0"
 			c.PasswordSet = true
 			c.TLS.Enabled = true
-			c.TLS.TailscaleCert = true
+			c.TLS.CertFile = "/etc/litepanel/tls/cert.pem"
+			c.TLS.KeyFile = "/etc/litepanel/tls/key.pem"
 		}, ""},
 		{"端口 0 非法", func(c *Config) { c.Port = 0 }, "端口"},
 		{"端口越界非法", func(c *Config) { c.Port = 70000 }, "端口"},
@@ -204,6 +205,46 @@ func TestValidateTrashRetain(t *testing.T) {
 // 回收站还在 /DISK，实际条目已经建到每个盘的 .trash 里去了。
 // 面板正在管着用户的文件，这种"配置还在、语义变了、一声不吭"的组合
 // 必须拒绝到用户改配置为止。
+// tls.tailscale_cert 已移除，老配置必须**被拒绝**而不是静默忽略：
+// 它当年唯一的作用是跳过"证书路径非空"检查，忽略之后用户会以为面板
+// 自己去要证书了，实际在监听阶段拿到一句与证书无关的 open 错误。
+func TestLoadRejectsRetiredTailscaleCert(t *testing.T) {
+	p := write(t, `
+listen = "0.0.0.0"
+port = 9530
+db_path = "x.db"
+[tls]
+enabled = true
+cert_file = ""
+key_file = ""
+tailscale_cert = true
+`)
+	_, err := Load(p)
+	if err == nil {
+		t.Fatal("已移除的 tls.tailscale_cert 必须报错，不能静默忽略")
+	}
+	// 错误里要给出下一步动作：tailscale cert 签好，再填两个路径。
+	for _, want := range []string{"tailscale_cert", "tailscale cert", "cert_file"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("错误要提到 %q（告诉用户怎么改）, got %q", want, err.Error())
+		}
+	}
+}
+
+// TLS 启用但路径为空：现在一定会被 Validate 拦下（tailscale_cert 那个
+// 后门没了），而且错误里要出现"证书"二字，让用户知道该配什么。
+func TestValidateTLSWithoutCertPaths(t *testing.T) {
+	cfg := Defaults()
+	cfg.TLS.Enabled = true
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("启用 TLS 但没有证书路径必须拒绝")
+	}
+	if !strings.Contains(err.Error(), "cert_file") {
+		t.Errorf("错误要指明缺的是什么, got %q", err)
+	}
+}
+
 func TestLoadRejectsRetiredTrashPath(t *testing.T) {
 	p := write(t, `
 listen = "127.0.0.1"

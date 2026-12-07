@@ -82,11 +82,7 @@ func (e *trashEnv) assemble() *Service {
 			return best, nil
 		},
 		TrashRoots: func(context.Context) ([]string, error) {
-			out := make([]string, 0, len(e.roots))
-			for _, r := range e.roots {
-				out = append(out, r)
-			}
-			return out, nil
+			return append([]string(nil), e.roots...), nil
 		},
 	})
 }
@@ -312,6 +308,9 @@ func TestDeleteDirectoryKeepsTree(t *testing.T) {
 // 更糟的是它不会报错，只会很慢。所以这里既要失败，还要失败得没有副作用：
 // 源文件完好、别处没有多出副本。
 func TestDeleteFailsWhenTrashUnwritable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视权限位，造不出不可写的盘根")
+	}
 	e := newTrashEnv(t)
 	// 待删文件放在子目录里，盘根本身 chmod 成 0500：于是"把文件移出去"
 	// 这一步是允许的（子目录可写），而"在盘根建回收站"必然 EACCES
@@ -1223,14 +1222,6 @@ func TestRealFilesystemRootAnchorsAtRoot(t *testing.T) {
 
 // ---------- PreflightTrash（受理时的回收站可写性检查）----------
 
-// addDisk 往假挂载表里再加一块盘。
-//
-// 不用重建 Service：夹具里的 FilesystemRoot/TrashRoots 是两个每次调用都
-// 现读 e.roots 的闭包，所以 append 立刻对已存在的 svc 生效。
-func (e *trashEnv) addDisk(dir string) {
-	e.roots = append(e.roots, dir)
-}
-
 // 盘根写不进回收站时，**受理时**就要报 ErrTrashUnwritable。
 //
 // 删除改走队列之后，这个错误本来只会出现在任务执行时（抽屉里一条红色）。
@@ -1244,6 +1235,9 @@ func (e *trashEnv) addDisk(dir string) {
 // 建得起来"是**盘的性质**，稳定得多；且执行时的检查照样会跑，提前检查只是
 // 多加一次提前的坏消息，不会让任何判定失效。
 func TestPreflightTrashRejectsUnwritableRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视权限位，造不出不可写的盘根")
+	}
 	e := newTrashEnv(t)
 	p := e.mk(t, "disk", "a.txt", "x")
 	// 先造好文件**再**锁盘：反过来会在 mk 这一步就 permission denied，
@@ -1282,6 +1276,9 @@ func TestPreflightTrashSkippedForPermanent(t *testing.T) {
 //
 // 只报"回收站不可写"而不说是哪块盘的话，用户会在能写的那块盘上反复重试。
 func TestPreflightTrashNamesTheOffendingDisk(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视权限位，造不出不可写的盘根")
+	}
 	e := newTrashEnv(t)
 	good := e.mk(t, "disk", "b.txt", "x")
 	bad := e.mk(t, "home", "a.txt", "x")
@@ -1366,6 +1363,9 @@ func TestPreflightTrashDoesNotTouchExistingTrash(t *testing.T) {
 // 一次。少了它会退化成"同一个盘的同一个问题被写进错误五十遍"，那才是
 // 用户在抽屉里真正看到的东西。
 func TestPreflightTrashReportsOneDiskOnce(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 无视权限位，造不出不可写的盘根")
+	}
 	e := newTrashEnv(t)
 	var paths []string
 	for i := 0; i < 50; i++ {

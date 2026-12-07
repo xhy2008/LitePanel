@@ -3,6 +3,7 @@ package terminal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
@@ -376,4 +377,54 @@ func TestKillSessionIsExactNotPrefix(t *testing.T) {
 	if !live {
 		t.Fatalf("KillSession(%s) 误杀了前缀邻居 %s", stale, neigh)
 	}
+}
+
+// 用户退出**最后一个**终端会话之后，tmux server 随之退出，socket 文件却
+// 留在原处；**下一条**客户端命令报 “server exited unexpectedly”，并顺手
+// 把陈 socket 清掉（再下一条就改口说 ENOENT）。这完全是常态：临时进终端
+// 看一眼就 exit。而面板的删除/对账/列举恰好就是那条“第一条命令”。
+//
+// 旧版 noServerSays 不认识这句话，于是删除已消失的会话报 500、启动对账
+// 失败 —— 用户看到“面板坏了”，实际什么都没坏。
+//
+// 两个子测试各用**独立的 socket**：那句文案一闪而过，被任何前置探测碰到
+// 就消失了。合并成一个测试的话，前置校验会先把它消耗掉，于是“删除刚加
+// 的那行名单”也不会变红 —— 假通过比没测试更糟。
+func TestHasSessionAfterLastSessionExits(t *testing.T) {
+	if _, err := exec.LookPath(DefaultBin); err != nil {
+		t.Skipf("没有 tmux: %v", err)
+	}
+	// 起一个只有单个会话的私有 server，然后杀掉它（server 随之退出）。
+	newThenKill := func(t *testing.T, name string) {
+		t.Helper()
+		t.Setenv("TMUX_TMPDIR", t.TempDir()) // 每个子测试一个新目录 = 新 server
+		if out, err := exec.Command(DefaultBin, "new-session", "-d", "-s", name).CombinedOutput(); err != nil {
+			t.Fatalf("造会话失败: %v (%s)", err, out)
+		}
+		if out, err := exec.Command(DefaultBin, "kill-session", "-t", "="+name).CombinedOutput(); err != nil {
+			t.Fatalf("杀会话失败: %v (%s)", err, out)
+		}
+	}
+
+	t.Run("文案前提", func(t *testing.T) {
+		name := fmt.Sprintf("lp-msg-%d", time.Now().UnixNano())
+		newThenKill(t, name)
+		raw, _ := exec.Command(DefaultBin, "has-session", "-t", "="+name).CombinedOutput()
+		if !strings.Contains(strings.ToLower(string(raw)), "server exited unexpectedly") {
+			t.Skipf("本 tmux 版本换了说法，需重新核对 noServerSays：%q", raw)
+		}
+	})
+
+	t.Run("必须解读为没有会话", func(t *testing.T) {
+		name := fmt.Sprintf("lp-last-%d", time.Now().UnixNano())
+		newThenKill(t, name)
+		// 不许先跑任何 tmux 命令：那条文案只出现在死亡后的第一条命令上。
+		ok, err := HasSession(DefaultBin, name)
+		if err != nil {
+			t.Fatalf("server 已退出应算“会话不存在”，不是错误: %v", err)
+		}
+		if ok {
+			t.Fatal("会话已被杀，HasSession 不该说在")
+		}
+	})
 }

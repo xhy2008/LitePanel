@@ -28,11 +28,8 @@ type fakeRPC struct {
 	mu       sync.Mutex
 	active   []Status
 	waiting  []Status
-	paused   []Status
 	stopped  []Status
-	stat     map[string]*Status
 	listErr  error
-	paused2  map[string]bool
 	addGID   string
 	addErr   error
 	lastOpts Options

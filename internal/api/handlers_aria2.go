@@ -227,7 +227,7 @@ func cleanURIs(raw []string) ([]string, error) {
 			continue
 		}
 		if !allowedURI(u) {
-			return nil, fmt.Errorf("地址 %s 协议不支持：需要 http://、https://、ftp:// 或 magnet:", truncForMsg(u))
+			return nil, fmt.Errorf("地址 %s 协议不支持（需要 http/https/ftp/magnet 链接）", truncForMsg(u))
 		}
 		// 结构完整性：scheme 之后什么都没有（"https://"）会被 aria2 收进队列
 		// 然后立刻失败，错误还是一句英文原文。这里拦掉的代价是零。

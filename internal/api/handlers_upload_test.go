@@ -648,7 +648,7 @@ func TestUploadChunkBodyStreamCapped(t *testing.T) {
 	resp := u.begin(beginJSON("inf", u.dir, "a.bin", 4096, 1024, ""))
 	resp.Body.Close()
 	done := make(chan *http.Response, 1)
-	go func() { done <- u.chunkReader("inf", 0, endlessBody{}) }()
+	go func() { done <- u.chunkReader("inf", 0, &endlessBody{}) }()
 	var res *http.Response
 	select {
 	case res = <-done:
@@ -664,9 +664,9 @@ func TestUploadChunkBodyStreamCapped(t *testing.T) {
 // endlessBody 永远读不到 EOF，但超过约 8MB 就报错 —— 万一实现是
 // "读完了才比长度"，测试仍能收尾（并以错误的状态码失败），而不是
 // 挂到 go test 的全局超时。
-type endlessBody struct{ n int }
+type endlessBody struct{ n int } // 必须用指针：值接收者写不回计数，上限形同虚设
 
-func (e endlessBody) Read(p []byte) (int, error) {
+func (e *endlessBody) Read(p []byte) (int, error) {
 	if e.n > 8<<20 {
 		return 0, io.ErrUnexpectedEOF
 	}

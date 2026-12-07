@@ -61,9 +61,6 @@ func newFakeAria2(t *testing.T) *fakeAria2 {
 }
 
 func (f *fakeAria2) url() string { return f.server.URL + "/jsonrpc" }
-func (f *fakeAria2) wsURL() string {
-	return "ws" + strings.TrimPrefix(f.server.URL, "http") + "/jsonrpc"
-}
 
 type rpcReq struct {
 	Method string `json:"method"`
@@ -196,15 +193,6 @@ func (f *fakeAria2) setStatus(gid, status string, extra map[string]any) {
 	for k, v := range extra {
 		st[k] = v
 	}
-}
-
-func (f *fakeAria2) firstGID() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for g := range f.tasks {
-		return g
-	}
-	return ""
 }
 
 func (f *fakeAria2) pushNotification(method, gid string) {

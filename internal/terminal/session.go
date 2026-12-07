@@ -76,10 +76,69 @@ type Session struct {
 	closeOnce sync.Once
 }
 
+// globalHistoryLimit 读全局缺省 history-limit。失败=server 还没起（冷启动），
+// 调用方据此决定“有没有旧值可还原”，不是错误。
+func globalHistoryLimit(bin string) (string, bool) {
+	out, err := exec.Command(bin, "show-options", "-gv", "history-limit").Output()
+	if err != nil {
+		return "", false
+	}
+	v := strings.TrimSpace(string(out))
+	return v, v != ""
+}
+
+// historyLimitMu 串行化"改全局缺省 → 建会话 → 还原"这条序列。
+//
+// 不加锁时两个并发创建会互相污染：A 读到旧值 2000、B 读到 A 刚设的 5000，
+// 之后 B 把全局还原成 5000，A 的还原又把 5000 写回去 —— 谁的会话拿到谁
+// 的限额全凭时序。串行之后这段临界区只有几毫秒，会话创建本来就低频。
+var historyLimitMu sync.Mutex
+
+// newSessionWithHistoryLimit 在「设好 history-limit 的 server」上建会话。
+//
+// 冷启动时 server 还不存在，任何 set-option 都会失败；把「设全局 →
+// 建会话」塞进同一条 tmux 命令队列，server 由这条命令拉起来，两步就都
+// 有了落脚点（实测 tmux 3.6：分开两次调用时第一次必然失败）。
+//
+// 返回 new-session 的原始输出供调用方拼错误信息。
+func newSessionWithHistoryLimit(bin, name string, args []string, limit int) ([]byte, error) {
+	historyLimitMu.Lock()
+	defer historyLimitMu.Unlock()
+
+	// 冷启动读不到旧值（server 还没起），没有可还原的东西 —— 此时面板是
+	// 唯一客户端，全局停在目标值也无害。
+	prev, prevKnown := globalHistoryLimit(bin)
+
+	out, err := exec.Command(bin, append([]string{"set-option", "-g",
+		"history-limit", strconv.Itoa(limit), ";"}, args...)...).CombinedOutput()
+	if err != nil {
+		return out, err
+	}
+	if prevKnown {
+		// 失败不致命：全局值停在目标值，顶多让别人未来 pane 的历史长一点
+		_, _ = exec.Command(bin, "set-option", "-g", "history-limit", prev).CombinedOutput()
+	}
+	// 给会话自己也钉一份：全局缺省刚被还原，而会话选项是"动态继承"全局
+	// 的 —— 不钉的话 show-options -t 看到的是还原后的旧值（pane 却是新
+	// 值），两个层面分家会让"设置到底生效没有"的对账看到假象。
+	//
+	// 这是 pane **建好之后**唯一还肯认账的写法：它改的是会话选项（对后续
+	// 在这个会话里 split 出来的 pane 有效），改不动已经存在的那个 pane。
+	_, _ = exec.Command(bin, "set-option", "-t", name,
+		"history-limit", strconv.Itoa(limit)).CombinedOutput()
+	return out, nil
+}
+
 // CreateSession 建会话并 attach 一条 control 连接。
 //
-// history-limit 用「建完之后 set -t」而不是 set -g：后者会改掉这台机器
-// 上所有未来会话的缺省，面板不该动别人的默认值。实测建完再设同样生效。
+// history-limit 只能在 pane 创建**之前**设。它虽然写作 session 选项，
+// pane 却在创建那一刻拷一份，之后怎么都改不动 —— tmux 3.6 上逐条实测过：
+// set-option -t（show-options 已显示新值）、respawn-pane、set-option -p，
+// 三种都不会改变 #{history_limit}。也就是说本包原来的写法（建完再
+// set -t）在 3.6 上是**静默空转**：设置页填的数字一个字节都没生效。
+//
+// 唯一有效的时机是建 pane 之前，而那一刻唯一存在的旋钮是全局缺省 ——
+// 于是：读旧值 → 设全局 → 建会话 → 还原全局 → 给会话钉一份。
 func CreateSession(bin, name string, o SessionOpts) (*Session, error) {
 	args := []string{"new-session", "-d", "-s", name}
 	if o.Cols > 0 && o.Rows > 0 {
@@ -91,7 +150,15 @@ func CreateSession(bin, name string, o SessionOpts) (*Session, error) {
 	if o.Shell != "" {
 		args = append(args, o.Shell)
 	}
-	if out, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
+
+	var out []byte
+	var err error
+	if o.HistoryLimit > 0 {
+		out, err = newSessionWithHistoryLimit(bin, name, args, o.HistoryLimit)
+	} else {
+		out, err = exec.Command(bin, args...).CombinedOutput()
+	}
+	if err != nil {
 		return nil, fmt.Errorf("new-session %s: %v (%s)", name, err, bytes.TrimSpace(out))
 	}
 	// 从这里开始，tmux 里那个叫 name 的会话是**我们刚造的**，后面任何一步
@@ -118,11 +185,6 @@ func CreateSession(bin, name string, o SessionOpts) (*Session, error) {
 	// "被杀/重启"就永远分不出来 —— 实测三种死法的事件流一模一样。
 	if err := ArmCorpse(context.Background(), bin, name); err != nil {
 		return nil, err
-	}
-	if o.HistoryLimit > 0 {
-		// 失败不致命：会话已建起来，限流没生效顶多历史短点
-		_, _ = exec.Command(bin, "set-option", "-t", name,
-			"history-limit", strconv.Itoa(o.HistoryLimit)).CombinedOutput()
 	}
 	sess, err := Attach(bin, name)
 	if err != nil {
@@ -596,6 +658,11 @@ func HasSession(bin, name string) (bool, error) {
 //
 //   - server 起着、会话已被清空：       “no sessions”
 //   - server 起着、只查不到那个名字： “can't find session”
+//   - socket 文件还在、server 已经退了：“server exited unexpectedly”
+//     —— 这是**用户退出最后一个会话**后的常态（server 随最后一个
+//     会话退出，socket 文件留了下来）。真机最常见的路径，却被旧版
+//     漏在名单外：面板报 500，用户看到的是“删除失败”，对象其实是
+//     已经不存在的会话。
 //   - socket 都不存在（装着 tmux 但从没起过 server，全新机器/
 //     重启后的常态）：“error connecting to <path> (No such file or directory)”
 //
@@ -608,6 +675,11 @@ func noServerSays(msg string) bool {
 		"no server running",
 		"no sessions",
 		"can't find session",
+		// 只在 server 死后的**第一条**命令上出现：tmux 顺手把陈旧的 socket
+		// 清掉，之后改口说 ENOENT。它“一闪而过”，而面板的删除/对账恰好
+		// 就是那条第一条命令 —— 漏了它，用户退出最后一个终端后再来操作，
+		// 面板报的就是 500。
+		"server exited unexpectedly",
 	} {
 		if strings.Contains(low, s) {
 			return true

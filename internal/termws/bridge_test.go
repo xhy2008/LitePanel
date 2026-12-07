@@ -21,12 +21,11 @@ import (
 // ---------- 假 hub ----------
 
 type fakeHub struct {
-	mu        sync.Mutex
-	bins      []binMsg // BroadcastBin 历史
-	singles   []binMsg // SendBinTo 历史
-	joinCB    map[string]func(any, string)
-	binCB     map[string]func(any, string, []byte)
-	joinToken any // triggerJoin 用的令牌
+	mu      sync.Mutex
+	bins    []binMsg // BroadcastBin 历史
+	singles []binMsg // SendBinTo 历史
+	joinCB  map[string]func(any, string)
+	binCB   map[string]func(any, string, []byte)
 }
 
 type binMsg struct {
@@ -107,12 +106,6 @@ func (f *fakeHub) allBroadcast() string {
 		b.WriteString("\n")
 	}
 	return b.String()
-}
-
-func (f *fakeHub) broadcastCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.bins)
 }
 
 func (f *fakeHub) lastSingle() (binMsg, bool) {

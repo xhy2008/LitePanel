@@ -16,11 +16,15 @@ import (
 // ListenAuto 是 Listen 的哨兵值：启动时自动探测 tailscale 地址。
 const ListenAuto = "tailscale"
 
+// TLSConfig 是监听加密的全部配置。曾经还有个 tailscale_cert 布尔开关，
+// 它唯一的作用是**跳过**路径非空校验 —— 而监听侧从不认它，于是
+// tailscale_cert=true + 空路径能一路过校验、在 ListenAndServeTLS 上崩。
+// 面板不替用户签发证书（设计 20：tailscale cert 签完把路径填进来），
+// 一个只会关掉安全检查的开关没有存在的理由，已删除。
 type TLSConfig struct {
-	Enabled       bool   `toml:"enabled"`
-	CertFile      string `toml:"cert_file"`
-	KeyFile       string `toml:"key_file"`
-	TailscaleCert bool   `toml:"tailscale_cert"`
+	Enabled  bool   `toml:"enabled"`
+	CertFile string `toml:"cert_file"`
+	KeyFile  string `toml:"key_file"`
 }
 
 type Config struct {
@@ -100,6 +104,14 @@ func Load(path string) (Config, error) {
 		return cfg, fmt.Errorf("解析配置文件 %s: %w", path, err)
 	}
 	for _, k := range meta.Undecoded() {
+		if k.String() == "tls.tailscale_cert" {
+			// 静默忽略的后果：用户以为面板会自己去向 tailscale 要证书，
+			// 实际什么都没发生，然后在 ListenAndServeTLS 上拿到一个
+			// "open : no such file" 之类的错，与"证书没配"毫无字面关系。
+			return cfg, fmt.Errorf("配置文件 %s：tls.tailscale_cert 已移除（面板从不自动签发证书）。"+
+				"做法是先用 `tailscale cert --cert-file <路径> --key-file <路径> <你的域名>` 签好，"+
+				"再把两个路径填进 tls.cert_file / tls.key_file", path)
+		}
 		if k.String() == "trash_path" {
 			// 静默忽略老键的后果：配置里还写着 trash_path = "/DISK/.trash"，
 			// 面板照常启动，而条目其实已经建到每个盘的 .trash 里 ——
@@ -126,9 +138,12 @@ func (c Config) Validate() error {
 			return errors.New("监听 0.0.0.0 必须同时启用 TLS")
 		}
 	}
-	if c.TLS.Enabled && !c.TLS.TailscaleCert {
+	if c.TLS.Enabled {
 		if c.TLS.CertFile == "" || c.TLS.KeyFile == "" {
-			return errors.New("启用 TLS 需要提供证书文件 cert_file 与私钥文件 key_file，或改用 tailscale_cert")
+			// 在启动前就说清楚，而不是等到 ListenAndServeTLS 报
+			// "open : no such file"（用户从这句话里读不出"证书没配"）。
+			return errors.New("启用 TLS 需要提供证书文件 cert_file 与私钥文件 key_file" +
+				"（自签见 README「HTTPS」，或先 tailscale cert 签发再填路径）")
 		}
 	}
 	if c.DBPath == "" {

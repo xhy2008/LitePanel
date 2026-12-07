@@ -481,17 +481,6 @@ func TestJobsEndpointsNotWired(t *testing.T) {
 	}
 }
 
-// 受理一条 delete 任务，返回 job_id（各用例常用的起手式）。
-func (h *jobsHarness) submit(t *testing.T, body string) int64 {
-	t.Helper()
-	res := h.post("/api/fs/jobs", body)
-	if res.StatusCode != http.StatusAccepted {
-		b := decodeJob(t, res)
-		t.Fatalf("提交该 202, got %d: %s", res.StatusCode, b.Error)
-	}
-	return decodeJob(t, res).ID
-}
-
 var _ = time.Second
 
 // ---------- POST /api/fs/jobs/{id}/retry ----------

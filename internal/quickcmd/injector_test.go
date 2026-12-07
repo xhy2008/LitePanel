@@ -332,11 +332,15 @@ func TestOptionalCwdIsApplied(t *testing.T) {
 	}
 	name := terminal.TmuxName(res.SessionID)
 	trackSession(t, name)
-	waitFor(t, "pwd 输出等于目标目录", func() bool {
-		return strings.Contains(capture(t, name), dir)
+	// 等的是**文件内容**，不是屏幕上出现过 dir：注入器会先把 "cd <dir>"
+	// 打进 pane，那行回显本身就含 dir —— 拿它当完成信号等于没等（这条
+	// 测试真机上是绿的、换个更快的机器就红，栽的就是这个）。
+	waitFor(t, "命令在目标目录写出 cwd_probe.txt", func() bool {
+		b, err := os.ReadFile(filepath.Join(dir, "cwd_probe.txt"))
+		return err == nil && strings.TrimSpace(string(b)) == dir
 	})
 	// 文件必须落在那个目录里，而不是会话的初始目录
-	if _, err := stat(dir + "/cwd_probe.txt"); err != nil {
+	if _, err := stat(filepath.Join(dir, "cwd_probe.txt")); err != nil {
 		t.Fatalf("命令没在 cwd 里执行: %v", err)
 	}
 }
