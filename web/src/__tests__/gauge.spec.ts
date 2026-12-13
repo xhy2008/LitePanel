@@ -82,6 +82,28 @@ describe('Gauge', () => {
     expect(fg.attributes('stroke-dasharray')).toBe(dash(0));
   });
 
+  // 未知值不能画成满环：那看起来就是 100%。这一条曾经是反的（CIR CIR）。
+  it('无数据时环不填充', () => {
+    for (const empty of [undefined, null]) {
+      const w = mount(Gauge, { props: { name: '功耗', value: empty } });
+      expect(w.find('.g-fg').attributes('stroke-dasharray')).toBe(dash(0));
+    }
+  });
+
+  // 功耗这类不是百分比的量：中心写 text，环仍按 value 填充且不带 %
+  it('text 覆盖中心读数且不带百分号', () => {
+    const w = mount(Gauge, { props: { name: '功耗', value: 40, text: '106W' } });
+    expect(w.find('.g-v').text()).toBe('106W');
+    expect(w.find('.g-v').text()).not.toContain('%');
+    expect(w.find('.g-fg').attributes('stroke-dasharray')).toBe(dash(40));
+  });
+
+  it('有 text 但环无比例（value 为空）时，数照写环画空', () => {
+    const w = mount(Gauge, { props: { name: '功耗', value: null, text: '106W' } });
+    expect(w.find('.g-v').text()).toBe('106W');
+    expect(w.find('.g-fg').attributes('stroke-dasharray')).toBe(dash(0));
+  });
+
   it('负数被截为 0', () => {
     const w = mount(Gauge, { props: { name: 'CPU', value: -5 } });
     const fg = w.find('.g-fg');

@@ -10,42 +10,71 @@ import type { Snapshot } from '../../api/metrics';
 
 // 实时仪表面板：4 个环形仪表 + 磁盘条。
 // 规格取自 UI原型-电脑版-v3 的 .ggrid/.gcell（128px 窄栏里纵向堆叠），
-// 右栏与登录页共用同一份 —— 两处各写一遍 GPU 的 unavailable/reason
-// 组合必然漂移，所以只留一处。
+// 右栏与登录页共用同一份 —— 两处各写一遍 unavailable/reason 组合必然漂移。
+//
+// 四个环：CPU（下方带温度）、内存、功耗（整机）、显存（下方带显卡温度）。
+// GPU 利用率不在展示之列，理由见 api/metrics.ts 里 GpuStat 的注释。
 const props = defineProps<{ snapshot: Snapshot | null }>();
 
 const s = computed(() => props.snapshot);
 
 const gpu = computed(() => s.value?.gpu ?? null);
-const vram = computed(() => s.value?.vram ?? null);
+const power = computed(() => s.value?.power ?? null);
 
-// GPU 与显存共用一个探测结果：NVML 不可用时两者的原因相同。
-const gpuReason = computed(() => gpu.value?.reason || vram.value?.reason || '');
+// 显存与显卡温度共用一次 NVML 探测结果：不可用时原因相同。
+const gpuReason = computed(() => gpu.value?.reason || '');
 
 function num(v: number | null | undefined): number | undefined {
   return v === null || v === undefined ? undefined : v;
 }
 
+// 功耗环的填充比例：功率 ÷ 满环参考（RAPL 封装上限 + 显卡功率上限）。
+// 没有参考值时不给 value（环画空），中心仍然写 "106W" —— 有数就显示数，
+// 只是环没法按比例画；编一个假上限比空环更糟。
+const powerPct = computed(() => {
+  const p = power.value;
+  if (!p?.available || p.watts == null || !p.max_watts) return undefined;
+  return (p.watts / p.max_watts) * 100;
+});
+
+const powerText = computed(() => {
+  const p = power.value;
+  return p?.available && p.watts != null ? `${Math.round(p.watts)}W` : '';
+});
+
 // 环外次要读数：只放「一眼想知道的第二件事」，各一行。
-const cpuSub = computed(() =>
-  s.value?.cpu ? `负载 ${s.value.cpu.load1.toFixed(2)}` : '',
-);
+// 温度排在最前 —— 它是最容易出问题、也最需要立刻看见的那一项。
+const cpuSub = computed(() => {
+  const c = s.value?.cpu;
+  if (!c) return '';
+  const parts: string[] = [];
+  if (c.temp_c != null) parts.push(`${Math.round(c.temp_c)}°C`);
+  parts.push(`负载 ${c.load1.toFixed(2)}`);
+  return parts.join(' · ');
+});
 const memSub = computed(() => {
   const m = s.value?.mem;
   return m ? `${(m.used / 1e9).toFixed(1)} / ${(m.total / 1e9).toFixed(1)}G` : '';
 });
-// GPU 副读数：“67°C 142W”。温度和功耗属 M3（NVML）范围，现在后端不返回，
-// 缺席时就不写，而不是渲染成“undefined°C undefinedW”。
-const gpuSub = computed(() => {
-  const g = gpu.value;
-  if (!g?.available || g.temp_c === undefined || g.power_w === undefined) return '';
-  return `${Math.round(g.temp_c)}°C ${Math.round(g.power_w)}W`;
+
+// 功耗副读数把两部分分别写出来：合计数容易被当成插座读数，而它其实
+// 只有处理器封装（RAPL）与显卡板卡（NVML），盘和风扇不在里面。
+const powerSub = computed(() => {
+  const p = power.value;
+  if (!p?.available) return '';
+  const parts: string[] = [];
+  if (p.cpu_watts != null) parts.push(`CPU ${Math.round(p.cpu_watts)}W`);
+  if (p.gpu_watts != null) parts.push(`GPU ${Math.round(p.gpu_watts)}W`);
+  return parts.join(' · ');
 });
-// 显存与利用率是同一个 GPUStat，所以取 percent/used/total，不是 vram_xxx。
+
+// 显存：用量 + 显卡温度（温度写在显存下方）。
 const vramSub = computed(() => {
-  const v = vram.value;
-  if (!v?.available || v.total === undefined) return '';
-  return `${((v.used ?? 0) / 1e9).toFixed(1)} / ${(v.total / 1e9).toFixed(1)}G`;
+  const v = gpu.value;
+  if (!v?.available || v.total == null) return '';
+  const parts = [`${((v.used ?? 0) / 1e9).toFixed(1)} / ${(v.total / 1e9).toFixed(1)}G`];
+  if (v.temp_c != null) parts.push(`${Math.round(v.temp_c)}°C`);
+  return parts.join(' · ');
 });
 </script>
 
@@ -60,19 +89,20 @@ const vramSub = computed(() => {
       </div>
       <div class="gcell">
         <Gauge
-          name="GPU"
-          :value="num(gpu?.available ? gpu?.percent : null)"
-          :unavailable="!gpu?.available"
-          :reason="gpuReason"
-          :sub="gpuSub"
+          name="功耗"
+          :value="powerPct"
+          :text="powerText"
+          :unavailable="!power?.available"
+          :reason="power?.reason || ''"
+          :sub="powerSub"
           color="#2ecc71"
         />
       </div>
       <div class="gcell">
         <Gauge
           name="显存"
-          :value="num(vram?.available ? vram?.percent : null)"
-          :unavailable="!vram?.available"
+          :value="num(gpu?.available ? gpu?.vram_percent : null)"
+          :unavailable="!gpu?.available"
           :reason="gpuReason"
           :sub="vramSub"
           color="#f5a623"

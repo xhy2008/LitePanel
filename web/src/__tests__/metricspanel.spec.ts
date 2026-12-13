@@ -26,17 +26,76 @@ function snap(over: Partial<Snapshot> = {}): Snapshot {
     disks: [
       { mountpoint: '/', device: '/dev/sda1', fstype: 'ext4', total: 1e11, used: 5e10, free: 5e10, percent: 50 },
     ],
-    gpu: null, vram: null,
+    gpu: null, power: null,
     ...over,
   };
 }
 
 describe('MetricsPanel', () => {
-  it('渲染 4 个环形仪表（CPU/内存/GPU/显存）+ 磁盘区', () => {
+  // 仪表盘按需求换成：CPU（带温度）、内存、功耗（整机）、显存（带显卡温度）。
+  // GPU 利用率不再出现在任何一格里。
+  it('渲染 4 个环形仪表（CPU/内存/功耗/显存）+ 磁盘区', () => {
     const w = mount(MetricsPanel, { props: { snapshot: snap() } });
     const names = w.findAll('.g-n').map((n) => n.text());
-    expect(names).toEqual(['CPU', '内存', 'GPU', '显存']);
+    expect(names).toEqual(['CPU', '内存', '功耗', '显存']);
     expect(w.text()).toContain('磁盘');
+    expect(w.text()).not.toContain('GPU 利用率');
+  });
+
+  it('温度挂在 CPU 与显存下方', () => {
+    const w = mount(MetricsPanel, {
+      props: {
+        snapshot: snap({
+          cpu: { percent: 42, cores_total: 16, load1: 1.5, load5: 1, load15: 1, temp_c: 58 },
+          gpu: {
+            available: true, used: 2e9, total: 8e9, vram_percent: 25, temp_c: 57,
+          },
+        }),
+      },
+    });
+    const subs = w.findAll('.g-x').map((x) => x.text());
+    expect(subs[0]).toContain('58°C');
+    expect(subs[0]).toContain('负载 1.50');
+    // 功耗这一格在本用例里不可用 → 没有副读数，所以显存是第 3 个 .g-x
+    expect(subs[2]).toContain('57°C');
+    expect(subs[2]).toContain('2.0 / 8.0G');
+  });
+
+  it('CPU 温度取不到时只写负载（不画 0°C）', () => {
+    const w = mount(MetricsPanel, { props: { snapshot: snap() } });
+    expect(w.findAll('.g-x')[0].text()).toBe('负载 1.50');
+  });
+
+  // 功耗不是百分比：中心写 "106W"，环按 功率/满环参考 填充。
+  it('功耗仪表中心写瓦数，副读数拆出 CPU/GPU', () => {
+    const w = mount(MetricsPanel, {
+      props: {
+        snapshot: snap({
+          power: { available: true, watts: 106.4, max_watts: 275, cpu_watts: 41, gpu_watts: 65 },
+        }),
+      },
+    });
+    const cells = w.findAll('.gcell');
+    expect(cells[2].find('.g-v').text()).toBe('106W');
+    expect(cells[2].find('.g-x').text()).toBe('CPU 41W · GPU 65W');
+    expect(cells[2].find('.g-fg').attributes('stroke-dasharray')).toBe(dash(39));
+  });
+
+  it('没有满环参考时环画空，但瓦数照写', () => {
+    const w = mount(MetricsPanel, {
+      props: { snapshot: snap({ power: { available: true, watts: 106, max_watts: null } }) },
+    });
+    const cell = w.findAll('.gcell')[2];
+    expect(cell.find('.g-v').text()).toBe('106W');
+    expect(cell.find('.g-fg').attributes('stroke-dasharray')).toBe(dash(0));
+  });
+
+  it('功耗不可用时灰显并给出原因', () => {
+    const w = mount(MetricsPanel, {
+      props: { snapshot: snap({ power: { available: false, watts: null, reason: '没有 RAPL 功耗域' } }) },
+    });
+    expect(w.text()).toContain('没有 RAPL 功耗域');
+    expect(w.findAll('.gcell')[2].find('.g-v').text()).toBe('--');
   });
 
   it('数值与 dasharray 按快照绘制', () => {
@@ -59,9 +118,9 @@ describe('MetricsPanel', () => {
     for (const el of w.findAll('.g-v')) expect(el.text()).toBe('--');
   });
 
-  it('GPU 不可用时灰显并给出原因', () => {
+  it('显卡不可用时显存格灰显并给出原因', () => {
     const w = mount(MetricsPanel, {
-      props: { snapshot: snap({ gpu: { available: false, percent: null, reason: '未检测到 GPU 驱动' } as never }) },
+      props: { snapshot: snap({ gpu: { available: false, vram_percent: null, reason: '未检测到 GPU 驱动' } }) },
     });
     expect(w.text()).toContain('未检测到 GPU 驱动');
   });

@@ -8,7 +8,7 @@ import type { Snapshot } from '../api/metrics';
 //  3. 频道断开（offline）→ 数据标记失联；恢复在线后由 WS 客户端自动重订阅
 //  4. 返回的 stop() 必须真正退订，不留全局定时器或监听器
 
-function makeFeed(snap: unknown = { warming: false, seq: 0, ts: 0, cpu: null, mem: null, disks: [], gpu: null, vram: null }) {
+function makeFeed(snap: unknown = { warming: false, seq: 0, ts: 0, cpu: null, mem: null, disks: [], gpu: null, power: null }) {
   type Handler = (data: any, seq: number) => void;
   type StatusHandler = (s: string) => void;
   const handlers = new Set<Handler>();

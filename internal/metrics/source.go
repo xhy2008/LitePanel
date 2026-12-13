@@ -12,6 +12,12 @@ import (
 // 面板仪表会整块空白，而实际上内存和磁盘数据是完全可得的。
 type SystemSource struct {
 	procDir string
+	sysDir  string
+
+	// power 与 gpu 都是有状态的（RAPL 要基线、NVML 要 Init），所以由源持有
+	// 而不是每轮新建 —— 新建等于每秒 dlopen 一次并丢掉差分。
+	power *raplReader
+	gpu   GPUSource
 
 	// mu 保护 prev：Sample 跑在采集循环里，而 Reset 由 hub 的订阅计数
 	// 回调触发（另一个 goroutine）。二者并发访问 prev 会读到半个基线，
@@ -22,7 +28,23 @@ type SystemSource struct {
 }
 
 func NewSystemSource(procDir string) *SystemSource {
-	return &SystemSource{procDir: procDir}
+	return NewSystemSourceAt(procDir, DefaultSysDir)
+}
+
+// NewSystemSourceAt 指向自定义的 /proc 与 /sys 根（测试用假 sysfs）。
+func NewSystemSourceAt(procDir, sysDir string) *SystemSource {
+	return &SystemSource{
+		procDir: procDir,
+		sysDir:  sysDir,
+		power:   newRAPLReader(sysDir),
+		gpu:     newNVMLGPU(),
+	}
+}
+
+// WithGPU 换掉显卡采样源（测试里塞假数据；生产用默认的 NVML）。
+func (s *SystemSource) WithGPU(g GPUSource) *SystemSource {
+	s.gpu = g
+	return s
 }
 
 // Sample 采一整轮。返回值 err 只在"连内存都拿不到"时才非 nil ——
@@ -41,10 +63,19 @@ func (s *SystemSource) Sample() (Snapshot, bool, error) {
 	// 少几条进度条比整块指标消失好。
 	disks, _ := Disks(s.procDir)
 
+	// 温度、显卡、功耗都是"有就更好"的项：任何一项读不到只让那一格显示
+	// --，绝不让整轮失败（设计 5.4 的分项降级）。
+	cpu.TempC = readCPUTemp(s.sysDir)
+	g := s.gpu.Sample()
+	gpu := toGPUStat(g)
+	pw := composePower(s.power.Sample(), &g)
+
 	return Snapshot{
 		CPU:   cpu,
 		Mem:   toMemStat(mem),
 		Disks: toDiskStats(disks),
+		GPU:   gpu,
+		Power: pw,
 	}, warming, nil
 }
 
@@ -87,6 +118,25 @@ func (s *SystemSource) fillLoad(stat *CPUStat) *CPUStat {
 	return stat
 }
 
+// toGPUStat 把原始采样转成线上结构。不可用时只带原因：前端据此把显存
+// 仪表画成灰色 + 一句诊断，而不是显示 0%。
+func toGPUStat(g GPUSample) *GPUStat {
+	if !g.Available {
+		return &GPUStat{Available: false, Reason: g.Reason}
+	}
+	st := &GPUStat{
+		Available:  true,
+		Name:       g.Name,
+		Used:       g.Used,
+		Total:      g.Total,
+		TempC:      g.TempC,
+		PowerW:     g.PowerW,
+		PowerLimit: g.PowerLimitW,
+	}
+	st.VRAMPct = st.vramPercent()
+	return st
+}
+
 // Reset 丢掉差分基线，由采集器停表时调用。
 // 不停清的话，恢复后的第一帧会拿"停表期间"的累计差分，
 // 算出一个跨了几分钟甚至几小时的平均值，读数会离谱地失真。
@@ -94,6 +144,10 @@ func (s *SystemSource) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.prev = nil
+	// RAPL 的累计能量在停表期间照走，基线必须一起丢（见 raplReader 注释）。
+	if s.power != nil {
+		s.power.Reset()
+	}
 }
 
 func toMemStat(m Mem) *MemStat {

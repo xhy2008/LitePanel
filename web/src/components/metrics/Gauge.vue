@@ -9,12 +9,15 @@ const props = withDefaults(
   defineProps<{
     name: string;
     value?: number | null;
+    // text 覆盖中心读数：功耗这类"不是百分比"的量需要显示 "106W"，
+    // 而环的填充仍然按 value（0..100）画。
+    text?: string;
     sub?: string;
     unavailable?: boolean;
     reason?: string;
     color?: string;
   }>(),
-  { value: undefined, sub: '', unavailable: false, reason: '', color: '#FF6600' },
+  { value: undefined, text: '', sub: '', unavailable: false, reason: '', color: '#FF6600' },
 );
 
 // r=33，环径 72px，描边 6px（v3 原型）
@@ -27,13 +30,20 @@ const safePct = computed(() => {
 
 const dashArray = computed(() => {
   const p = safePct.value;
-  if (p === null) return `${CIR.toFixed(1)} ${CIR.toFixed(1)}`; // 空环
+  // 没有数值时**不画**填充。曾经这里写的是 CIR CIR —— 那等于把整圈描满，
+  // 未知值看起来就是 100%，比空环误导得多（功耗刚上线时满环配 -- 就是这么来的）。
+  if (p === null) return `${(0).toFixed(1)} ${CIR.toFixed(1)}`;
   const fill = (CIR * p) / 100;
   return `${fill.toFixed(1)} ${CIR.toFixed(1)}`;
 });
 
 const displayValue = computed(() => {
-  if (props.unavailable || safePct.value === null) return '--';
+  if (props.unavailable) return '--';
+  // text 优先于百分比；但"有数、只是环没法按比例画"（没有满环参考）时
+  // 也必须把 text 写出来 —— 否则用户看到的是一格 -- 配一根空环，
+  // 明明功率是读到了的。
+  if (props.text) return props.text;
+  if (safePct.value === null) return '--';
   return String(safePct.value);
 });
 </script>
@@ -54,7 +64,7 @@ const displayValue = computed(() => {
     </svg>
     <div class="g-c">
       <div class="g-v">
-        {{ displayValue }}<small v-if="!unavailable && safePct !== null">%</small>
+        {{ displayValue }}<small v-if="!text && !unavailable && safePct !== null">%</small>
       </div>
       <div class="g-n">{{ name }}</div>
       <div class="g-ua" v-if="unavailable">不可用</div>

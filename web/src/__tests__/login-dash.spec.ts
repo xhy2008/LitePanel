@@ -23,7 +23,7 @@ const snap: Snapshot = {
   disks: [
     { mountpoint: '/', device: 'a', fstype: 'ext4', total: 1e11, used: 9e10, free: 1e10, percent: 90 },
   ],
-  gpu: null, vram: null,
+  gpu: null, power: null,
 };
 
 function setWidth(px: number) {

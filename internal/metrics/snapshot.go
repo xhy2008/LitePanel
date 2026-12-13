@@ -18,14 +18,18 @@ type Snapshot struct {
 	Mem   *MemStat   `json:"mem"`
 	Disks []DiskStat `json:"disks,omitempty"`
 
-	// GPU/显存留给 M3。留指针而非删字段：前端可以现在就固定四个环的布局，
-	// M3 落地时不需要改协议。
-	GPU  *GPUStat `json:"gpu"`
-	VRAM *GPUStat `json:"vram"`
+	// GPU 是显卡的显存/温度/功率（同一份 NVML 采样，拆开传没有意义）。
+	GPU *GPUStat `json:"gpu"`
+	// Power 是整机功耗。它不来自显卡，而是"能测到的部分"的合计：
+	// CPU 封装（RAPL）+ 显卡（NVML），见 composePower。
+	Power *PowerStat `json:"power"`
 }
 
 type CPUStat struct {
-	Percent    *float64  `json:"percent"` // 差分不可用时为 null
+	Percent *float64 `json:"percent"` // 差分不可用时为 null
+	// TempC 是处理器温度（摄氏度，hwmon coretemp/k10temp）。指针：读不到就是
+	// 未知，前端不显示那一段而不是画 0°C。
+	TempC      *float64  `json:"temp_c,omitempty"`
 	Cores      []float64 `json:"cores,omitempty"`
 	Load1      float64   `json:"load1"`
 	Load5      float64   `json:"load5"`
@@ -54,13 +58,44 @@ type DiskStat struct {
 	Percent    float64 `json:"percent"`
 }
 
-// GPUStat 是利用率或显存占用（两者形状相同，语义不同故分开两个字段）。
-// Available=false 时仪表显示灰色不可用态（设计 5.4 的 NVML 降级路径）。
+// GPUStat 是显卡的一份采样。
+//
+// 这里**没有利用率**：面板展示的是显存占用、显卡温度和整机功耗（GPU 利用率
+// 换成了功耗仪表的输入之一）。NVML 的 utilization.gpu 是"采样周期内有 kernel
+// 在执行的时间占比"，拿来当"显卡忙不忙"读会误导人，而它对功耗与温度没有
+// 任何贡献 —— 少一个字段就少一处误读。
 type GPUStat struct {
 	Available bool     `json:"available"`
-	Percent   *float64 `json:"percent"`
+	Name      string   `json:"name,omitempty"`
 	Used      uint64   `json:"used,omitempty"`
 	Total     uint64   `json:"total,omitempty"`
-	Name      string   `json:"name,omitempty"`
-	Reason    string   `json:"reason,omitempty"` // 不可用原因，人类可读
+	VRAMPct   *float64 `json:"vram_percent"`
+	TempC     *float64 `json:"temp_c,omitempty"`
+	PowerW    *float64 `json:"power_w,omitempty"`
+	// PowerLimit 是这张卡的功率上限，仪表满环的参考值之一（见 composePower）。
+	PowerLimit *float64 `json:"power_limit_w,omitempty"`
+	Reason     string   `json:"reason,omitempty"` // 不可用原因，人类可读
+}
+
+// PowerStat 是整机功耗。
+//
+// 语义要说清：这是**不是插座读数**。RAPL 只覆盖处理器封装，显卡是 NVML 的
+// 板卡功率，两块磁盘、风扇、VRM 损耗、电源效率都不在里面。所以前端副读数
+// 会把 CPU 与 GPU 两部分分别写出来，用户能一眼看出"这 157W 由什么组成"。
+type PowerStat struct {
+	Available bool     `json:"available"`
+	Watts     *float64 `json:"watts"` // 可测部分合计
+	MaxWatts  *float64 `json:"max_watts,omitempty"`
+	CPUWatts  *float64 `json:"cpu_watts,omitempty"`
+	GPUWatts  *float64 `json:"gpu_watts,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
+}
+
+// VRAMPercent 是显存占用率；总量为 0（探测不到）时返回 nil。
+func (g *GPUStat) vramPercent() *float64 {
+	if g == nil || !g.Available || g.Total == 0 {
+		return nil
+	}
+	v := float64(g.Used) / float64(g.Total) * 100
+	return &v
 }

@@ -82,11 +82,11 @@ describe('App 三栏骨架的断点分支', () => {
         { mountpoint: '/', device: 'sda1', fstype: 'ext4', total: 1, used: 0.6, free: 0.4, percent: 60 },
         { mountpoint: '/DISK', device: 'sdb1', fstype: 'ext4', total: 1, used: 0.2, free: 0.8, percent: 20 },
       ],
-      gpu: null, vram: null,
+      gpu: null, power: null,
     } as Snapshot;
     const { w } = await mountApp(375);
     const names = w.findAll('.mobile-topbar .tick-n').map((n) => n.text());
-    expect(names).toEqual(['CPU', '内存', 'GPU', '显存', '/', '/DISK']);
+    expect(names).toEqual(['CPU', '内存', '功耗', '显存', '/', '/DISK']);
     expect(w.findAll('.mobile-topbar .tick').length).toBe(6);
     expect(w.findAll('.mobile-topbar .vb-sep').length).toBe(1);
     metricsState.value.snapshot = null;

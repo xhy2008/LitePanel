@@ -14,7 +14,7 @@ function snap(over: Partial<Snapshot> = {}): Snapshot {
       { mountpoint: '/', device: 'a', fstype: 'ext4', total: 1, used: 0.4, free: 0.6, percent: 40 },
       { mountpoint: '/data', device: 'b', fstype: 'ext4', total: 1, used: 0.9, free: 0.1, percent: 90 },
     ],
-    gpu: null, vram: null,
+    gpu: null, power: null,
     ...over,
   };
 }
@@ -24,7 +24,7 @@ describe('tickBars', () => {
   it('4 指标 + 分隔 + 每块盘各一格', () => {
     const bars = tickBars(snap());
     // 按占用率从高到低：/data 90% 在 / 40% 前面
-    expect(bars.map((b) => b.name)).toEqual(['CPU', '内存', 'GPU', '显存', 'sep', '/data', '/']);
+    expect(bars.map((b) => b.name)).toEqual(['CPU', '内存', '功耗', '显存', 'sep', '/data', '/']);
     expect(bars[5].value).toBe(90);
     expect(bars[6].value).toBe(40);
   });
@@ -80,13 +80,34 @@ describe('tickBars', () => {
     expect(bars[5].value).toBeUndefined();
   });
 
-  it('GPU 不可用时该格无值而不是 0', () => {
-    const s = snap({ gpu: { available: false, percent: null, reason: 'no nvml' } });
+  it('功耗不可用时该格无值而不是 0', () => {
+    const s = snap({ power: { available: false, watts: null, reason: 'no rapl' } });
     expect(tickBars(s)[2].value).toBeUndefined();
   });
 
-  it('显存取 vram.percent（与 GPU 同一个 Go 类型）', () => {
-    const s = snap({ vram: { available: true, percent: 77, used: 8e9, total: 11e9 } });
+  // 功耗不是百分比：竖条按"满环参考"折算（RAPL 封装上限 + 显卡上限）。
+  it('功耗竖条 = 功率 ÷ 满环参考', () => {
+    const s = snap({
+      power: { available: true, watts: 110, max_watts: 275, cpu_watts: 45, gpu_watts: 65 },
+    });
+    expect(tickBars(s)[2].name).toBe('功耗');
+    expect(tickBars(s)[2].value).toBeCloseTo(40, 5);
+  });
+
+  it('没有满环参考时功耗格画 --，不编上限', () => {
+    const s = snap({ power: { available: true, watts: 110, max_watts: null } });
+    expect(tickBars(s)[2].value).toBeUndefined();
+  });
+
+  it('显存取显卡采样的 vram_percent', () => {
+    const s = snap({
+      gpu: { available: true, vram_percent: 77, used: 8e9, total: 11e9, temp_c: 57 },
+    });
     expect(tickBars(s)[3].value).toBe(77);
+  });
+
+  it('显卡不可用时显存格无值而不是 0', () => {
+    const s = snap({ gpu: { available: false, vram_percent: null, reason: 'no nvml' } });
+    expect(tickBars(s)[3].value).toBeUndefined();
   });
 });
