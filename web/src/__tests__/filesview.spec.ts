@@ -317,7 +317,13 @@ describe('FilesView 操作', () => {
     const ok = w.findAll('.tb.go');
     await ok[ok.length - 1].trigger('click');
     await flushPromises();
-    expect(post.mock.calls.some((c) => c[0] === '/api/fs/rename' && c[1].from === '/data/a.txt' && c[1].to === 'b.txt')).toBe(true);
+    // to 必须是**绝对路径**：后端 filemgr.AbsClean 明文要求。只发新名字的话
+    // 用户看到的是"文件名没问题，却提示必须是绝对路径"（真机踩过）。
+    expect(
+      post.mock.calls.some(
+        (c) => c[0] === '/api/fs/rename' && c[1].from === '/data/a.txt' && c[1].to === '/data/b.txt',
+      ),
+    ).toBe(true);
   });
 
   // 剪贴板里是 cut 时，源条目要压暗：否则用户看不出哪些"等着被移走"。

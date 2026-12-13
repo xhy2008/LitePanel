@@ -26,9 +26,13 @@ describe('tickBars', () => {
     expect(bars.map((b) => b.name)).toEqual(['CPU', '内存', 'GPU', '显存', 'sep', '/data']);
   });
 
-  it('第 5 格是分隔符且无值', () => {
+  // 分隔线必须是**数据**标记（sep: true），而不是"模板里第 4 格"：
+  // 两处各记一份就会渲染出一根叫 sep、值 0% 的假指标（手机端真出现过）。
+  it('第 5 格是分隔线，且没有值', () => {
     const bars = tickBars(snap());
+    expect(bars[4].sep).toBe(true);
     expect(bars[4].value).toBeUndefined();
+    for (const i of [0, 1, 2, 3, 5]) expect(bars[i].sep).toBeUndefined();
   });
 
   it('磁盘取占用率最高的那块', () => {

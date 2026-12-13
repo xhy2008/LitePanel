@@ -191,12 +191,47 @@ fi
 # 面板压根没活着）。与其让 systemd 每 2 秒撞一次墙再翻 journal，不如装前
 # 就把这三条拦下并给修复命令。门禁本身在 config.Validate，这里只做脚本
 # 能看懂的部分（listen/TLS/证书文件/密码是否已设），不是完整解析器。
+# toml_get <file> <section> <key>：按 TOML 节取值（容忍缩进、行内注释、单双引号）。
+#
+# 为什么不能一行 sed 了事（踩过）：`^key` 只匹配**顶格**写的键，而
+# [tls] 里的键几乎都是缩进写的。那一漏，enabled 就读成空字符串 ——
+# 门禁于是两种方向都错：真该拦的时候放行，配置明明合法的时候误报
+# "listen=0.0.0.0 但未启用 TLS"、把升级整个挡住（本次就是这么挡住的）。
+# 章节也必须认：不同节里同名的键（enabled/port）互相顶替，错得无声无息。
+toml_get() {
+    awk -v sect="$2" -v key="$3" '
+        # 顶层键（listen/port/db_path）在任何 [节] 之前：sect="" 必须一开始就"在节内"
+        BEGIN { insec = (sect == "") }
+        { line = $0 }
+        # 整行注释直接跳过（# 在值里只可能出现在引号内，本文件没有）
+        line ~ /^[[:space:]]*#/ { next }
+        line ~ /^[[:space:]]*\[/ {
+            name = line
+            sub(/^[[:space:]]*\[/, "", name); sub(/\].*$/, "", name)
+            gsub(/[[:space:]]/, "", name)
+            insec = (name == sect)
+            next
+        }
+        insec {
+            sub(/^[[:space:]]*/, "", line)
+            if (line ~ "^" key "[[:space:]]*=") {
+                sub(/[[:space:]]+#.*$/, "", line)
+                sub("^" key "[[:space:]]*=[[:space:]]*", "", line)
+                sub(/[[:space:]]+$/, "", line)
+                gsub(/^["\x27]|["\x27]$/, "", line)
+                print line
+                exit
+            }
+        }
+    ' "$1"
+}
+
 preflight_config() {
     local f="$ETC/config.toml" listen enabled cert key db bad=0
-    listen="$(sed -n 's/^listen[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$f" | head -1)"
-    enabled="$(sed -n 's/^enabled[[:space:]]*=[[:space:]]*\(.*\)/\1/p' "$f" | head -1 | tr -d '[:space:]')"
-    cert="$(sed -n 's/^cert_file[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$f" | head -1)"
-    key="$(sed -n 's/^key_file[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$f" | head -1)"
+    listen="$(toml_get "$f" "" listen)"
+    enabled="$(toml_get "$f" tls enabled)"
+    cert="$(toml_get "$f" tls cert_file)"
+    key="$(toml_get "$f" tls key_file)"
     if { [ "$listen" = "0.0.0.0" ] || [ "$listen" = "::" ]; } && [ "$enabled" != "true" ]; then
         echo "门禁：listen=$listen 但未启用 TLS，面板会拒绝启动（设计 4.1）。修复：给 [tls] 配证书（README 的 openssl 命令），或改回 listen = \"tailscale\"。" >&2
         bad=1
@@ -211,7 +246,7 @@ preflight_config() {
     fi
     # 0.0.0.0 还要求已设密码。密码在 bcrypt 库里读不出明文，但"设过没有"
     # 查得到；没有 sqlite3 时放手交给面板自己的报错，不强求预检全覆盖。
-    db="$(sed -n 's/^db_path[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$f" | head -1)"
+    db="$(toml_get "$f" "" db_path)"
     if { [ "$listen" = "0.0.0.0" ] || [ "$listen" = "::" ]; } && command -v sqlite3 >/dev/null && [ -f "$db" ]; then
         if ! sqlite3 "$db" "select 1 from settings where key='password_hash' limit 1" 2>/dev/null | grep -q 1; then
             echo "门禁：listen=$listen 但数据库里还没设过密码——首次部署必须先走 tailscale/127.0.0.1 登录改密，之后再开 0.0.0.0（这是门禁的本意：防裸奔，不是拦初见）。" >&2

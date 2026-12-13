@@ -4,6 +4,8 @@ export interface TickBar {
   name: string;
   value?: number;
   color?: string;
+  /** 该格是一根分隔线（见 MetricTicks）—— 不是指标，不该有值。 */
+  sep?: boolean;
 }
 
 // 手机顶栏 6 根竖条的映射：4 指标 + 分隔 + 占用率最高的盘。
@@ -17,8 +19,9 @@ export function tickBars(s: Snapshot | null): TickBar[] {
     { name: '内存', value: s?.mem?.percent ?? undefined, color: '#3ba7ff' },
     { name: 'GPU', value: s?.gpu?.available ? s.gpu.percent ?? undefined : undefined, color: '#2ecc71' },
     { name: '显存', value: s?.vram?.available ? s.vram.percent ?? undefined : undefined, color: '#f5a623' },
-    // 占位：真正的分隔线由 MetricTicks 按索引 4 渲染。
-    { name: 'sep', value: undefined },
+    // 分隔线。用数据标记而不是"模板里第 4 格"：索引与数据两处各记一份，
+    // 就会渲染出一格叫 "sep"、值 0% 的假指标（手机端真出现过）。
+    { name: 'sep', sep: true },
   ];
 
   const disks = s?.disks ?? [];

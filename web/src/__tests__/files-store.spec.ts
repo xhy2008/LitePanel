@@ -302,12 +302,30 @@ describe('files store：删除 / 建目录 / 改名', () => {
     expect(bodies[0]).toEqual({ path: '/data/newdir' });
   });
 
-  it('改名发 from（绝对）+ to（新名）', async () => {
+  // 后端 from/to 都必须是绝对路径（filemgr.AbsClean）。这里只发新名字的话，
+  // 用户看到的是"文件名没问题，却提示必须是绝对路径"。
+  it('改名发 from 与 to 都是绝对路径', async () => {
     setApi(fakeApi() as never, location);
     const s = useFilesStore();
     await s.open('/data');
     await s.rename('a', 'b');
-    expect(bodies[0]).toEqual({ from: '/data/a', to: 'b' });
+    expect(bodies[0]).toEqual({ from: '/data/a', to: '/data/b' });
+  });
+
+  it('根目录改名的 to 不能拼出 //（f2fs 上 "//" 与 "/" 不是一回事）', async () => {
+    setApi(fakeApi(() => page({ path: '/' })) as never, location);
+    const s = useFilesStore();
+    await s.open('/');
+    await s.rename('a', 'b');
+    expect(bodies[0]).toEqual({ from: '/a', to: '/b' });
+  });
+
+  it('名字带 / 直接拒绝，不去猜"是想移动还是想改名"', async () => {
+    setApi(fakeApi() as never, location);
+    const s = useFilesStore();
+    await s.open('/data');
+    await expect(s.rename('a', 'sub/b')).rejects.toThrow(/不能有 \//);
+    expect(bodies).toHaveLength(0);
   });
 });
 

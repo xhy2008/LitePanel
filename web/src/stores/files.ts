@@ -242,9 +242,25 @@ export const useFilesStore = defineStore('files', {
       await this.open(this.dir);
     },
 
+    /**
+     * 重命名：`to` 是**同一目录下的新名字**，不是路径。
+     *
+     * 后端 /api/fs/rename 的 from/to 都必须是绝对路径（filemgr.AbsClean 的
+     * 第一条铁律：相对路径按进程 cwd 解释，同一请求在开发机和目标机上会
+     * 指向不同文件）。对话框里输入的是个名字，这里必须自己拼成绝对路径 ——
+     * 否则用户看到的就是"文件名没问题，却说过必须是绝对路径"。
+     *
+     * 名字里带 '/' 直接拒绝：那是"移动到别处"，而用户此刻站在重命名框前，
+     * 看着"重命名"这个标题。真要移动有剪切/粘贴，把两件事混进一个输入框，
+     * 结果是"打个斜杠，文件就没了"。
+     */
     async rename(name: string, to: string) {
       const { api } = getApi();
-      await api.post('/api/fs/rename', { from: joinPath(this.dir, name), to });
+      const dst = to.trim();
+      if (dst.includes('/')) {
+        throw new Error('名字里不能有 /（要移动文件请用剪切/粘贴）');
+      }
+      await api.post('/api/fs/rename', { from: joinPath(this.dir, name), to: joinPath(this.dir, dst) });
       this.error = '';
       await this.open(this.dir);
     },

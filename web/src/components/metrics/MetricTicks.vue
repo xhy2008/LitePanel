@@ -3,16 +3,30 @@ export interface TickBar {
   name: string;
   value?: number; // 0..100，undefined = 无数据
   color?: string;
+  /** 该格是一根分隔线，不是指标（无值、无名字、无轨道）。 */
+  sep?: boolean;
 }
 </script>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-// 顶部 6 根指标竖条：CPU / 内存 / GPU / 显存 /（分隔）/ 盘1 / 盘2。
+// 顶部竖条：CPU / 内存 / GPU / 显存 /（分隔线）/ 占用最高的盘。
 // 对齐 UI原型-手机版-v2 的 .vbs：值 + 按比例填充的轨道 + 名称。
+//
+// 分隔线由**数据**（bars[i].sep）说明，不靠模板里硬编码的索引：两处各写
+// 一份的后果是手机顶栏多出一格叫 "sep"、值 0% 的指标 —— 看起来像"有个
+// 叫 sep 的盘占 0%"，而真正的分隔线就画在它左边。
 const props = withDefaults(defineProps<{ bars?: TickBar[] }>(), { bars: () => [] });
 
-const DEFAULT_SLOTS = ['CPU', '内存', 'GPU', '显存', '/', 'hdd'];
+// 未收到快照时的占位（名称固定，值走 '--'）。
+const DEFAULT_SLOTS: TickBar[] = [
+  { name: 'CPU' },
+  { name: '内存' },
+  { name: 'GPU' },
+  { name: '显存' },
+  { name: 'sep', sep: true },
+  { name: 'hdd' },
+];
 
 function pct(v: number | undefined): number {
   if (v === undefined || Number.isNaN(v)) return 0;
@@ -28,15 +42,15 @@ function colorOf(b: TickBar): string {
 }
 
 const slots = computed<TickBar[]>(() =>
-  Array.from({ length: 6 }, (_, i) => props.bars[i] ?? { name: DEFAULT_SLOTS[i] }),
+  Array.from({ length: DEFAULT_SLOTS.length }, (_, i) => props.bars[i] ?? DEFAULT_SLOTS[i]),
 );
 </script>
 
 <template>
   <div class="vbs" role="img" aria-label="指标概览">
     <template v-for="(b, i) in slots" :key="i">
-      <span v-if="i === 4" class="vb-sep" />
-      <div class="tick">
+      <span v-if="b.sep" class="vb-sep" />
+      <div v-else class="tick">
         <div class="tick-v">{{ b.value === undefined ? '--' : pct(b.value) + '%' }}</div>
         <div class="tick-track">
           <div class="tick-fill" :style="{ height: pct(b.value) + '%', background: colorOf(b) }" />

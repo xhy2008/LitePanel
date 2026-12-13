@@ -54,11 +54,17 @@ describe('App 三栏骨架的断点分支', () => {
     expect(w.get('.right-rail').classes()).toContain('open');
   });
 
-  it('手机：顶栏含下拉按钮与 6 根竖直条，无左栏无右栏', async () => {
+  it('手机：顶栏含下拉按钮与 5 根竖直条 + 1 根分隔线，无左栏无右栏', async () => {
     const { w } = await mountApp(375);
     expect(w.find('.mobile-topbar').exists()).toBe(true);
     expect(w.find('.mobile-tabmenu').exists()).toBe(true);
-    expect(w.findAll('.mobile-topbar .tick').length).toBe(6);
+    // 6 格里第 5 格是分隔线，不是指标。写成"6 根竖直条"曾把一个 bug
+    // 钉成预期：模板按索引画分隔线、数据里又留了一格 {name:'sep'}，
+    // 于是手机上多出一根叫 sep、值 0% 的"指标"。
+    expect(w.findAll('.mobile-topbar .tick').length).toBe(5);
+    expect(w.findAll('.mobile-topbar .vb-sep').length).toBe(1);
+    const names = w.findAll('.mobile-topbar .tick-n').map((n) => n.text());
+    expect(names).not.toContain('sep');
     expect(w.find('.side-nav').exists()).toBe(false);
     expect(w.find('.right-rail').exists()).toBe(false);
   });
