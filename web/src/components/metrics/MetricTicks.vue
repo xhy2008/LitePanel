@@ -3,6 +3,10 @@ export interface TickBar {
   name: string;
   value?: number; // 0..100，undefined = 无数据
   color?: string;
+  /** 上方读数覆盖值（功耗写 "116W"，竖条仍按 value 画）。 */
+  text?: string;
+  /** 名称下方的一行小字（温度）。 */
+  sub?: string;
   /** 该格是一根分隔线，不是指标（无值、无名字、无轨道）。 */
   sep?: boolean;
 }
@@ -34,6 +38,12 @@ function pct(v: number | undefined): number {
   return Math.max(0, Math.min(100, Math.round(v)));
 }
 
+// 上方读数：有 text 用 text（功耗写瓦），否则是百分比；无值画 --。
+function labelOf(b: TickBar): string {
+  if (b.text) return b.text;
+  return b.value === undefined ? '--' : pct(b.value) + '%';
+}
+
 function colorOf(b: TickBar): string {
   if (b.color) return b.color;
   const v = pct(b.value);
@@ -51,11 +61,14 @@ const slots = computed<TickBar[]>(() => (props.bars.length > 0 ? props.bars : DE
     <template v-for="(b, i) in slots" :key="i">
       <span v-if="b.sep" class="vb-sep" />
       <div v-else class="tick">
-        <div class="tick-v">{{ b.value === undefined ? '--' : pct(b.value) + '%' }}</div>
+        <div class="tick-v">{{ labelOf(b) }}</div>
         <div class="tick-track">
           <div class="tick-fill" :style="{ height: pct(b.value) + '%', background: colorOf(b) }" />
         </div>
         <div class="tick-n">{{ b.name }}</div>
+        <!-- 小字行常驻（没有内容也占位）：否则有温度的那一根比别的矮，
+             轨道就参差不齐了。 -->
+        <div class="tick-s">{{ b.sub ?? '' }}</div>
       </div>
     </template>
   </div>
@@ -67,7 +80,7 @@ const slots = computed<TickBar[]>(() => (props.bars.length > 0 ? props.bars : DE
 /* flex: 0 1 26px —— 盘多到挤不下时让宽度收一点，而不是把后面的盘
    （占用率更低、被排序挤到右边的那几块）直接挤出屏幕。 */
 .tick { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 26px; flex: 0 1 26px; min-width: 14px; }
-.tick-v { font-size: 9px; color: var(--text-dim); line-height: 1; }
+.tick-v { font-size: 9px; color: var(--text-dim); line-height: 1; white-space: nowrap; }
 .tick-track {
   width: 6px; height: 22px; border-radius: 3px; background: var(--border);
   display: flex; align-items: flex-end; overflow: hidden;
@@ -76,5 +89,11 @@ const slots = computed<TickBar[]>(() => (props.bars.length > 0 ? props.bars : DE
 .tick-n {
   font-size: 9px; color: var(--text-dim); line-height: 1; max-width: 26px;
   overflow: hidden; white-space: nowrap;
+}
+/* 温度小字：8px + 固定 8px 行高，整条顶栏算下来
+   9+2+22+2+9+2+8 = 54px，仍在 58px 里。 */
+.tick-s {
+  font-size: 8px; line-height: 8px; height: 8px;
+  color: var(--text-dim); white-space: nowrap; max-width: 30px; overflow: hidden;
 }
 </style>

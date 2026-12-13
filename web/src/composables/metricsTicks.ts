@@ -4,6 +4,13 @@ export interface TickBar {
   name: string;
   value?: number;
   color?: string;
+  /**
+   * 上方读数覆盖值。功耗不是百分比，要写 "116W" 而不是 "39%" ——
+   * 竖条本身仍按 value 画（功率 ÷ 满环参考），只是数字用瓦。
+   */
+  text?: string;
+  /** 名称下方的一行小字（温度）。手机顶栏没有第二行副读数的地方，就放这。 */
+  sub?: string;
   /** 该格是一根分隔线（见 MetricTicks）—— 不是指标，不该有值。 */
   sep?: boolean;
 }
@@ -25,12 +32,35 @@ function powerPct(p: PowerStat | null): number | undefined {
   return (p.watts / p.max_watts) * 100;
 }
 
+/** 温度小字：取不到就不写（不画 "--°C"）。 */
+function tempText(v: number | null | undefined): string | undefined {
+  return v == null ? undefined : `${Math.round(v)}°C`;
+}
+
+/** 功耗读数：与电脑端仪表中心一致，写成 "116W"。 */
+function wattText(p: PowerStat | null): string | undefined {
+  if (!p?.available || p.watts == null) return undefined;
+  return `${Math.round(p.watts)}W`;
+}
+
 export function tickBars(s: Snapshot | null): TickBar[] {
   const bars: TickBar[] = [
-    { name: 'CPU', value: s?.cpu?.percent ?? undefined, color: '#FF6600' },
+    { name: 'CPU', value: s?.cpu?.percent ?? undefined, color: '#FF6600', sub: tempText(s?.cpu?.temp_c) },
     { name: '内存', value: s?.mem?.percent ?? undefined, color: '#3ba7ff' },
-    { name: '功耗', value: powerPct(s?.power ?? null), color: '#2ecc71' },
-    { name: '显存', value: s?.gpu?.available ? s.gpu.vram_percent ?? undefined : undefined, color: '#f5a623' },
+    {
+      name: '功耗',
+      value: powerPct(s?.power ?? null),
+      color: '#2ecc71',
+      // 电脑端写瓦，手机端也写瓦：同一个数字在两种断点上不该有两种单位。
+      // 没有满环参考时 value 为空（竖条不填充），瓦数照写。
+      text: wattText(s?.power ?? null),
+    },
+    {
+      name: '显存',
+      value: s?.gpu?.available ? s.gpu.vram_percent ?? undefined : undefined,
+      color: '#f5a623',
+      sub: tempText(s?.gpu?.available ? s.gpu.temp_c : null),
+    },
     // 分隔线。用数据标记而不是"模板里第 4 格"：索引与数据两处各记一份，
     // 就会渲染出一格叫 "sep"、值 0% 的假指标（手机端真出现过）。
     { name: 'sep', sep: true },

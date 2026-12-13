@@ -92,6 +92,29 @@ describe('App 三栏骨架的断点分支', () => {
     metricsState.value.snapshot = null;
   });
 
+  // 手机顶栏的读数单位必须与电脑端一致：功耗写瓦（不是百分比），
+  // 温度写在 CPU 与显存下面。这两条都曾经是"电脑有、手机没有"。
+  it('手机：功耗写瓦、CPU 与显存带温度', async () => {
+    metricsState.value.snapshot = {
+      seq: 1, ts: 1, warming: false,
+      cpu: { percent: 42, cores_total: 16, load1: 1, load5: 1, load15: 1, temp_c: 55.4 },
+      mem: { total: 1, available: 1, used: 0, percent: 20, swap_total: 0, swap_used: 0, swap_percent: 0 },
+      disks: [
+        { mountpoint: '/', device: 'sda1', fstype: 'ext4', total: 1, used: 0.6, free: 0.4, percent: 60 },
+      ],
+      gpu: { available: true, used: 2e9, total: 8e9, vram_percent: 25, temp_c: 57 },
+      power: { available: true, watts: 116.4, max_watts: 275, cpu_watts: 51, gpu_watts: 65 },
+    } as Snapshot;
+    const { w } = await mountApp(375);
+
+    const values = w.findAll('.mobile-topbar .tick-v').map((v) => v.text());
+    expect(values[2]).toBe('116W'); // 不是 42%
+    const subs = w.findAll('.mobile-topbar .tick-s').map((v) => v.text());
+    expect(subs[0]).toBe('55°C');
+    expect(subs[3]).toBe('57°C');
+    metricsState.value.snapshot = null;
+  });
+
   it('手机顶栏的下拉按钮图标随当前页变化', async () => {
     const { w, router } = await mountApp(375, '/term');
     const before = w.get('.mobile-tabmenu .trigger').html();

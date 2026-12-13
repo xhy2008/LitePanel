@@ -85,18 +85,35 @@ describe('tickBars', () => {
     expect(tickBars(s)[2].value).toBeUndefined();
   });
 
-  // 功耗不是百分比：竖条按"满环参考"折算（RAPL 封装上限 + 显卡上限）。
-  it('功耗竖条 = 功率 ÷ 满环参考', () => {
+  // 功耗不是百分比：竖条按"满环参考"折算（RAPL 封装上限 + 显卡上限），
+  // 但**读数写瓦**—— 同一个数在手机和电脑上不能有两种单位。
+  it('功耗竖条 = 功率 ÷ 满环参考，读数写瓦', () => {
     const s = snap({
       power: { available: true, watts: 110, max_watts: 275, cpu_watts: 45, gpu_watts: 65 },
     });
     expect(tickBars(s)[2].name).toBe('功耗');
     expect(tickBars(s)[2].value).toBeCloseTo(40, 5);
+    expect(tickBars(s)[2].text).toBe('110W');
   });
 
-  it('没有满环参考时功耗格画 --，不编上限', () => {
+  it('温度挂在 CPU 与显存下面（取不到就不写）', () => {
+    const s = snap({
+      cpu: { percent: 10, cores_total: 16, load1: 1, load5: 1, load15: 1, temp_c: 55.4 },
+      gpu: { available: true, vram_percent: 11, used: 1e9, total: 8e9, temp_c: 57 },
+    });
+    const bars = tickBars(s);
+    expect(bars[0].sub).toBe('55°C');
+    expect(bars[3].sub).toBe('57°C');
+
+    const cold = tickBars(snap());
+    expect(cold[0].sub).toBeUndefined();
+    expect(cold[3].sub).toBeUndefined();
+  });
+
+  it('没有满环参考时竖条不填充，但瓦数照写（有数就显示数）', () => {
     const s = snap({ power: { available: true, watts: 110, max_watts: null } });
     expect(tickBars(s)[2].value).toBeUndefined();
+    expect(tickBars(s)[2].text).toBe('110W');
   });
 
   it('显存取显卡采样的 vram_percent', () => {
