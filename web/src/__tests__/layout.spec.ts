@@ -3,11 +3,13 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory, type RouteRecordRaw } from 'vue-router';
 import { createPinia } from 'pinia';
 import App from '../App.vue';
+import { metricsState } from '../composables/useMetrics';
+import type { Snapshot } from '../api/metrics';
 
 // 断点分支渲染是 M1-T8 的核心验收（设计 16.1）：
 //   ≥1200  PC   ：左 60px 图标条 + 中栏 + 右 128px 常驻仪表轨
 //   768–1199 平板：左栏维持图标条，右栏改为可拉出的抽屉
-//   <768   手机  ：顶栏一行 = 左侧「当前页图标」下拉按钮 + 右侧 6 根竖直条；无独立指标区
+//   <768   手机  ：顶栏一行 = 左侧「当前页图标」下拉按钮 + 右侧竖直条（4 指标 + 分隔 + 每块盘）；无独立指标区
 const Blank = { template: '<div class="view" />' };
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/quick' },
@@ -67,6 +69,27 @@ describe('App 三栏骨架的断点分支', () => {
     expect(names).not.toContain('sep');
     expect(w.find('.side-nav').exists()).toBe(false);
     expect(w.find('.right-rail').exists()).toBe(false);
+  });
+
+  // 手机顶栏要跟右栏一样把**每块盘**都画出来：只画占用率最高的一块，
+  // 用户看到的就是"另一块盘不见了"。
+  it('手机：两块盘就有两根盘竖条（按占用率从高到低）', async () => {
+    metricsState.value.snapshot = {
+      seq: 1, ts: 1, warming: false,
+      cpu: { percent: 10, cores_total: 4, load1: 0, load5: 0, load15: 0 },
+      mem: { total: 1, available: 1, used: 0, percent: 20, swap_total: 0, swap_used: 0, swap_percent: 0 },
+      disks: [
+        { mountpoint: '/', device: 'sda1', fstype: 'ext4', total: 1, used: 0.6, free: 0.4, percent: 60 },
+        { mountpoint: '/DISK', device: 'sdb1', fstype: 'ext4', total: 1, used: 0.2, free: 0.8, percent: 20 },
+      ],
+      gpu: null, vram: null,
+    } as Snapshot;
+    const { w } = await mountApp(375);
+    const names = w.findAll('.mobile-topbar .tick-n').map((n) => n.text());
+    expect(names).toEqual(['CPU', '内存', 'GPU', '显存', '/', '/DISK']);
+    expect(w.findAll('.mobile-topbar .tick').length).toBe(6);
+    expect(w.findAll('.mobile-topbar .vb-sep').length).toBe(1);
+    metricsState.value.snapshot = null;
   });
 
   it('手机顶栏的下拉按钮图标随当前页变化', async () => {

@@ -62,7 +62,7 @@ onUnmounted(() => {
   stopMetrics = null;
 });
 
-// MetricTicks 手机顶栏的竖条（固定 6 格）：映射与登录页共用一份。
+// MetricTicks 手机顶栏的竖条（4 指标 + 分隔 + 每块盘）：映射与登录页共用一份。
 const bars = computed(() => tickBars(metricsState.value.snapshot));
 
 // 一次性提示（toast）。放在壳层而不是任何一个页面里，理由不是顺手：

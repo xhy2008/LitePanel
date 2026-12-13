@@ -10,7 +10,7 @@ export interface TickBar {
 
 <script setup lang="ts">
 import { computed } from 'vue';
-// 顶部竖条：CPU / 内存 / GPU / 显存 /（分隔线）/ 占用最高的盘。
+// 顶部竖条：CPU / 内存 / GPU / 显存 /（分隔线）/ 每块盘各一根。
 // 对齐 UI原型-手机版-v2 的 .vbs：值 + 按比例填充的轨道 + 名称。
 //
 // 分隔线由**数据**（bars[i].sep）说明，不靠模板里硬编码的索引：两处各写
@@ -18,7 +18,8 @@ import { computed } from 'vue';
 // 叫 sep 的盘占 0%"，而真正的分隔线就画在它左边。
 const props = withDefaults(defineProps<{ bars?: TickBar[] }>(), { bars: () => [] });
 
-// 未收到快照时的占位（名称固定，值走 '--'）。
+// 没收到 bars 时的占位（名称固定，值走 '--'）。盘那一格只留一根 hdd：
+// 真有一块盘时由 tickBars 按实际块数给，格数不写死在这里。
 const DEFAULT_SLOTS: TickBar[] = [
   { name: 'CPU' },
   { name: '内存' },
@@ -41,9 +42,8 @@ function colorOf(b: TickBar): string {
   return 'var(--ok)';
 }
 
-const slots = computed<TickBar[]>(() =>
-  Array.from({ length: DEFAULT_SLOTS.length }, (_, i) => props.bars[i] ?? DEFAULT_SLOTS[i]),
-);
+// 格数由数据决定（盘有几块就是几根），不再拿一个固定长度去截。
+const slots = computed<TickBar[]>(() => (props.bars.length > 0 ? props.bars : DEFAULT_SLOTS));
 </script>
 
 <template>
@@ -64,7 +64,9 @@ const slots = computed<TickBar[]>(() =>
 <style scoped>
 .vbs { display: flex; align-items: flex-end; gap: 6px; }
 .vb-sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
-.tick { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 26px; }
+/* flex: 0 1 26px —— 盘多到挤不下时让宽度收一点，而不是把后面的盘
+   （占用率更低、被排序挤到右边的那几块）直接挤出屏幕。 */
+.tick { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 26px; flex: 0 1 26px; min-width: 14px; }
 .tick-v { font-size: 9px; color: var(--text-dim); line-height: 1; }
 .tick-track {
   width: 6px; height: 22px; border-radius: 3px; background: var(--border);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tickBars } from '../composables/metricsTicks';
 import type { Snapshot } from '../api/metrics';
 
-// 手机顶栏 6 根竖条的映射，右栏外壳与登录页共用一份。
+// 手机顶栏竖条的映射（4 指标 + 分隔 + 每块盘），右栏外壳与登录页共用一份。
 // 两处各写一遍必然漂移（原型手机版 v2：CPU/内存/GPU/显存 + 分隔 + 占用最高的盘）。
 
 function snap(over: Partial<Snapshot> = {}): Snapshot {
@@ -20,10 +20,31 @@ function snap(over: Partial<Snapshot> = {}): Snapshot {
 }
 
 describe('tickBars', () => {
-  it('固定 6 格：4 指标 + 分隔 + 一个盘', () => {
+  // 盘有几块就几根：手机上"只显示一块"曾经让人以为另一块盘不见了。
+  it('4 指标 + 分隔 + 每块盘各一格', () => {
     const bars = tickBars(snap());
+    // 按占用率从高到低：/data 90% 在 / 40% 前面
+    expect(bars.map((b) => b.name)).toEqual(['CPU', '内存', 'GPU', '显存', 'sep', '/data', '/']);
+    expect(bars[5].value).toBe(90);
+    expect(bars[6].value).toBe(40);
+  });
+
+  it('只有一块盘时就是 6 格（不留空位）', () => {
+    const one = snap();
+    one.disks = [one.disks[0]];
+    const bars = tickBars(one);
     expect(bars).toHaveLength(6);
-    expect(bars.map((b) => b.name)).toEqual(['CPU', '内存', 'GPU', '显存', 'sep', '/data']);
+    expect(bars[5].name).toBe('/');
+  });
+
+  it('四块盘也不截断', () => {
+    const many = snap();
+    many.disks = ['/a', '/b', '/c', '/d'].map((m, i) => ({
+      mountpoint: m, device: 'd', fstype: 'ext4', total: 1, used: 0.1, free: 0.9, percent: 10 * (i + 1),
+    }));
+    const bars = tickBars(many);
+    expect(bars).toHaveLength(9);
+    expect(bars.slice(5).map((b) => b.name)).toEqual(['/d', '/c', '/b', '/a']);
   });
 
   // 分隔线必须是**数据**标记（sep: true），而不是"模板里第 4 格"：
@@ -35,7 +56,7 @@ describe('tickBars', () => {
     for (const i of [0, 1, 2, 3, 5]) expect(bars[i].sep).toBeUndefined();
   });
 
-  it('磁盘取占用率最高的那块', () => {
+  it('占用率最高的那块排在最前', () => {
     expect(tickBars(snap())[5].name).toBe('/data');
   });
 
@@ -50,6 +71,13 @@ describe('tickBars', () => {
     expect(bars).toHaveLength(6);
     for (const b of bars.slice(0, 4)) expect(b.value).toBeUndefined();
     expect(bars[5].name).toBe('--');
+  });
+
+  it('盘还没到时也留一格占位，不空出右边一半', () => {
+    const bars = tickBars({ ...snap(), disks: [] });
+    expect(bars).toHaveLength(6);
+    expect(bars[5].name).toBe('--');
+    expect(bars[5].value).toBeUndefined();
   });
 
   it('GPU 不可用时该格无值而不是 0', () => {
