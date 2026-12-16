@@ -115,7 +115,13 @@ const editingRow = () =>
     />
 
     <!-- 危险命令的执行确认：只看后端算好的 need_confirm，前端不另判一套 -->
-    <Sheet v-if="pendingRun" class="run-confirm" title="需要确认" icon="alert" @close="pendingRun = null">
+    <Sheet
+      v-if="pendingRun"
+      class="dlg run-confirm"
+      title="需要确认"
+      icon="alert"
+      @close="pendingRun = null"
+    >
       <div class="warnline">这条命令被标记为需要确认，确认后会直接注入终端会话执行。</div>
       <pre class="cmdline">{{ pendingRun.command }}</pre>
       <template #footer>
@@ -124,7 +130,13 @@ const editingRow = () =>
       </template>
     </Sheet>
 
-    <Sheet v-if="pendingDelete" class="del-confirm" title="删除命令" icon="trash" @close="pendingDelete = null">
+    <Sheet
+      v-if="pendingDelete"
+      class="dlg del-confirm"
+      title="删除命令"
+      icon="trash"
+      @close="pendingDelete = null"
+    >
       <p>只移除面板里的这条记录，不会执行或删除任何文件。</p>
       <template #footer>
         <button class="btn btng btn-cancel" type="button" @click="pendingDelete = null">取消</button>

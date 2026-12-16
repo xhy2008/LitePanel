@@ -64,7 +64,12 @@ async function submit() {
 </script>
 
 <template>
-  <Sheet :title="editing ? '编辑快捷命令' : '添加快捷命令'" icon="add" @close="emit('close')">
+  <Sheet
+    class="dlg"
+    :title="editing ? '编辑快捷命令' : '添加快捷命令'"
+    icon="add"
+    @close="emit('close')"
+  >
     <form @submit.prevent="submit">
       <div class="fg">
         <label class="fl" for="cmd-name">名称 <em class="req">*</em></label>
@@ -117,11 +122,3 @@ async function submit() {
   </Sheet>
 </template>
 
-<style scoped>
-.fg {
-  margin-bottom: 14px;
-}
-.fg:last-child {
-  margin-bottom: 0;
-}
-</style>

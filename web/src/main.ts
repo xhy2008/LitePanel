@@ -4,6 +4,7 @@ import App from './App.vue';
 import { makeRouter } from './router';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/dialog.css';
 import { setApi } from './api/inject';
 import { api as makeApi } from './api/http';
 import { mountApp } from './boot';

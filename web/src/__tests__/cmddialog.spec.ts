@@ -44,6 +44,17 @@ beforeEach(() => {
   setApi(f.api as never, location);
 });
 
+// 弹窗必须挂上共用的 .dlg 作用域：样式是全局的（styles/dialog.css），
+// 没挂这个类名的话控件就退回浏览器默认长相 —— 曾经就是这样，两个对话框
+// 抄了同样的类名却只有其中一个带样式。
+it('对话框挂着共用的 .dlg 作用域', () => {
+  const w = mount(AddCommandDialog);
+  expect(w.find('.dlg').exists()).toBe(true);
+  for (const sel of ['.fg', '.fl', '.inp[name=name]', '.inp[name=command]', '.hint']) {
+    expect(w.find(`.dlg ${sel}`).exists()).toBe(true);
+  }
+});
+
 // 必填校验在发请求之前：让后端拒绝虽然结果一样，但用户要等一个往返才
 // 知道"名字没填"，原因还被埋进一句 error 文案里。
 it('名称或命令为空时不发请求，直接说缺什么', async () => {

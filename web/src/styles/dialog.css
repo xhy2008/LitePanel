@@ -1,0 +1,111 @@
+/* Sheet 弹窗里共用的控件样式：表单字段（.fg/.fl/.inp/.hint/.chk）、
+   警告条（.warnline）、错误行（.errline）与底部按钮（.btn/.btnp/.btng/.btnd）。
+
+   这些类名原来是 ServiceForm 的 scoped 块里的，添加快捷命令对话框
+   抄了类名却没抄样式 —— 控件就退化成浏览器默认长相，跟别的界面不搭。
+
+   放全局、但挂在 .dlg 作用域下（把 class="dlg" 给弹窗的 <Sheet>）：
+   直接撒全局会撞上别处同名的类 —— FileRow 的 .chk 是 20px 圆形勾选、
+   LogSheet 的 .btn 是小号按钮，全局规则会从它们没写的属性漏进去。 */
+.dlg .fg {
+  margin-bottom: 14px;
+}
+.dlg .fg:last-child {
+  margin-bottom: 0;
+}
+.dlg .fl {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.dlg .req {
+  color: var(--err);
+  font-style: normal;
+}
+.dlg .inp {
+  width: 100%;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+/* 聚焦时给一道主色描边：没有它，光标在哪个框里只能靠那条眨眼线找。 */
+.dlg .inp:focus {
+  border-color: var(--accent);
+}
+.dlg textarea.inp {
+  resize: none;
+  min-height: 56px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.dlg .hint {
+  font-size: 10px;
+  color: var(--text-mute);
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.dlg .chk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+/* 勾选框本身也是控件：默认那个 13px 的白方块跟深色底格格不入。 */
+.dlg .chk input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.dlg .errline {
+  font-size: 11.5px;
+  color: var(--err);
+  margin-bottom: 10px;
+}
+.dlg .warnline {
+  font-size: 10.5px;
+  color: var(--warn);
+  background: rgba(245, 166, 35, 0.08);
+  border: 1px solid rgba(245, 166, 35, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+.dlg .btn {
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 9px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.dlg .btnp {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.dlg .btng {
+  background: var(--card-2);
+  color: var(--text-dim);
+}
+.dlg .btnd {
+  background: rgba(255, 77, 79, 0.14);
+  color: var(--err);
+}
+.dlg .btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

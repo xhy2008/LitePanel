@@ -109,6 +109,15 @@ describe('ServiceForm', () => {
     stop_cmd: '', cwd: '', autostart: false, sort: 0,
   };
 
+  // 表单样式已抽到全局 styles/dialog.css，靠 .dlg 作用域挂上；
+  // 少了它，两个对话框的控件长得不一样（曾经就是）。
+  it('挂在共用的 .dlg 作用域下', () => {
+    setApi(fakeApi() as never, location);
+    const w = mount(ServiceForm, { props: { initial: { ...base } } });
+    expect(w.find('.dlg').exists()).toBe(true);
+    expect(w.find('.dlg .inp[name=name]').exists()).toBe(true);
+  });
+
   // 校验放在发请求之前：让后端拒绝虽然结果一样，但用户要等一个往返
   // 才知道"名字没填"，而原因还被埋进一句 error 文案里。
   it('command 缺启动命令时不发请求', async () => {

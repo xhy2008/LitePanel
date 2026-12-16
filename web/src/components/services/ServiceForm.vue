@@ -106,7 +106,13 @@ async function submit() {
 </script>
 
 <template>
-  <Sheet :title="editing ? '编辑服务' : '添加服务'" icon="add" :centered="centered" @close="emit('close')">
+  <Sheet
+    class="dlg"
+    :title="editing ? '编辑服务' : '添加服务'"
+    icon="add"
+    :centered="centered"
+    @close="emit('close')"
+  >
     <form @submit.prevent="submit">
       <div class="fg">
         <label class="fl" for="svc-name">名称 <em class="req">*</em></label>
@@ -193,95 +199,3 @@ async function submit() {
   </Sheet>
 </template>
 
-<style scoped>
-.fg {
-  margin-bottom: 14px;
-}
-.fg:last-child {
-  margin-bottom: 0;
-}
-.fl {
-  display: block;
-  font-size: 11.5px;
-  color: var(--text-dim);
-  margin-bottom: 6px;
-  font-weight: 500;
-}
-.req {
-  color: var(--err);
-  font-style: normal;
-}
-.inp {
-  width: 100%;
-  background: var(--card-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 9px 10px;
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
-}
-textarea.inp {
-  resize: none;
-  min-height: 56px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-}
-.hint {
-  font-size: 10px;
-  color: var(--text-mute);
-  margin-top: 5px;
-  line-height: 1.5;
-}
-.chk {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-.errline {
-  font-size: 11.5px;
-  color: var(--err);
-  margin-bottom: 10px;
-}
-.btn {
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 9px 14px;
-  font-size: 13px;
-  cursor: pointer;
-  font-family: inherit;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
-.btnp {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-}
-.btng {
-  background: var(--card-2);
-  color: var(--text-dim);
-}
-.btnd {
-  background: rgba(255, 77, 79, 0.14);
-  color: var(--err);
-}
-.warnline {
-  font-size: 10.5px;
-  color: var(--warn);
-  background: rgba(245, 166, 35, 0.08);
-  border: 1px solid rgba(245, 166, 35, 0.25);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  margin-bottom: 10px;
-  line-height: 1.5;
-}
-.btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-</style>
