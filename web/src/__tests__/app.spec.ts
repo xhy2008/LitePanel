@@ -20,12 +20,6 @@ describe('路由表', () => {
     expect((first as { redirect?: unknown }).redirect).toEqual({ name: 'quick' });
   });
 
-  it('登录页是独立顶层路由（不套外壳）', () => {
-    const login = routes.find((r) => r.path === '/login');
-    expect(login?.name).toBe('login');
-    expect(login?.component).toBeTruthy();
-  });
-
   // 外壳在 App.vue 里做断点分支，父路由不带 component；
   // 若误删 children 或写错路径，这里会红。
   it('父路由不带 component，五个视图都是懒加载函数', () => {

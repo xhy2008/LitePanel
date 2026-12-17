@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"net/http"
 	"testing"
-	"time"
 
 	"litepanel/internal/api"
-	"litepanel/internal/auth"
 	"litepanel/internal/ws"
 )
 
@@ -17,12 +15,8 @@ import (
 func newDebugRouter(t *testing.T, w *bytes.Buffer, debug bool) http.Handler {
 	t.Helper()
 	db := openDB(t)
-	clk := time.Now
 	return api.NewRouter(nil, api.AuthDeps{
 		DB:        db,
-		Sessions:  auth.NewSessionStore(db, clk, 24*time.Hour),
-		Limiter:   auth.NewLoginLimiter(clk, 5, 10*time.Minute),
-		Clock:     clk,
 		Hub:       ws.NewHub(),
 		Debug:     debug,
 		LogWriter: w,

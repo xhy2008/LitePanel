@@ -80,7 +80,7 @@ function mkServer(opts: {
 }
 
 function wire(h: Harness) {
-  setApi(h.api, { pathname: '/files', search: '', assign: () => {} }, h.fetcher);
+  setApi(h.api, h.fetcher);
   return h;
 }
 

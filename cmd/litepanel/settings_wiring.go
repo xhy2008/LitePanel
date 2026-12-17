@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"litepanel/internal/api"
-	"litepanel/internal/auth"
 	"litepanel/internal/config"
 	"litepanel/internal/download"
 	"litepanel/internal/filemgr"
@@ -39,8 +38,6 @@ import (
 // 原因，而不是 panic：设置页保存成功而面板崩掉，比某项没热生效糟得多。
 type settingsTargets struct {
 	Collector  *metrics.Collector
-	Sessions   *auth.SessionStore
-	Limiter    *auth.LoginLimiter
 	Files      *filemgr.Service
 	Supervisor *service.Supervisor
 	Download   *download.Service
@@ -70,19 +67,6 @@ func applySettings(ctx context.Context, store *settings.Store, t settingsTargets
 	if t.Collector != nil {
 		sec := sn.Int(settings.MetricIntervalSec, settings.DefaultMetricIntervalSec)
 		t.Collector.SetInterval(time.Duration(sec) * time.Second)
-	}
-
-	// —— 认证：会话有效期、登录锁定 ——
-	if t.Sessions != nil {
-		days := sn.Int(settings.SessionTTLDays, settings.DefaultSessionTTLDays)
-		if _, err := t.Sessions.SetTTL(time.Duration(days) * 24 * time.Hour); err != nil {
-			fail(fmt.Errorf("会话有效期: %w", err))
-		}
-	}
-	if t.Limiter != nil {
-		fails := sn.Int(settings.LoginMaxFails, settings.DefaultLoginMaxFails)
-		mins := sn.Int(settings.LoginWindowMin, settings.DefaultLoginWindowMin)
-		t.Limiter.SetPolicy(fails, time.Duration(mins)*time.Minute)
 	}
 
 	// —— 文件：回收站策略、后台任务并发 ——
@@ -200,8 +184,6 @@ func wireSettings(deps *api.AuthDeps, db *store.DB, cfg config.Config,
 	dl, _ := deps.Downloads.(*download.Service)
 	targets := settingsTargets{
 		Collector:  col,
-		Sessions:   deps.Sessions,
-		Limiter:    deps.Limiter,
 		Files:      files,
 		Supervisor: sup,
 		Download:   dl,

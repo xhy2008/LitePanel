@@ -39,13 +39,6 @@ const (
 	// MetricIntervalSec 是指标采样间隔秒数（1/2/5，设计 17 节"仪表盘"）。
 	MetricIntervalSec Key = "metric_interval_sec"
 
-	// —— 认证 ——
-	// SessionTTLDays 是登录会话有效期（天）。
-	SessionTTLDays Key = "session_ttl_days"
-	// LoginMaxFails / LoginWindowMin 是登录失败锁定阈值与窗口（auth.Limiter）。
-	LoginMaxFails  Key = "login_max_fails"
-	LoginWindowMin Key = "login_window_min"
-
 	// —— 文件 ——
 	// TrashDirName 是各盘根目录下回收站的目录名（与 config 同名键对应）。
 	TrashDirName Key = "trash_dir_name"
@@ -82,9 +75,6 @@ const (
 // 所以那些键的默认值在这里是 zero，见 Def 的 ConfigFallback 说明。
 const (
 	DefaultMetricIntervalSec  = 1
-	DefaultSessionTTLDays     = 30
-	DefaultLoginMaxFails      = 5
-	DefaultLoginWindowMin     = 10
 	DefaultTrashRetainDays    = 3
 	DefaultJobConcurrency     = 2
 	DefaultServiceLogLines    = 500
@@ -146,13 +136,6 @@ type Def struct {
 var registry = []Def{
 	{Key: MetricIntervalSec, Group: "dashboard", Kind: KindEnum, Label: "采样间隔",
 		Unit: "秒", Enum: []int{1, 2, 5}, Default: strconv.Itoa(DefaultMetricIntervalSec)},
-
-	{Key: SessionTTLDays, Group: "auth", Kind: KindInt, Label: "登录会话有效期",
-		Unit: "天", Min: 1, Max: 365, Default: strconv.Itoa(DefaultSessionTTLDays)},
-	{Key: LoginMaxFails, Group: "auth", Kind: KindInt, Label: "登录失败锁定阈值",
-		Unit: "次", Min: 3, Max: 100, Default: strconv.Itoa(DefaultLoginMaxFails)},
-	{Key: LoginWindowMin, Group: "auth", Kind: KindInt, Label: "登录失败统计窗口",
-		Unit: "分钟", Min: 1, Max: 1440, Default: strconv.Itoa(DefaultLoginWindowMin)},
 
 	{Key: TrashDirName, Group: "files", Kind: KindStr, Label: "回收站目录名",
 		Validate: validateTrashName},

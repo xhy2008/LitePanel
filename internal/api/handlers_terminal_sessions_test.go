@@ -5,14 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
-	"time"
 
 	"litepanel/internal/api"
-	"litepanel/internal/auth"
 	"litepanel/internal/terminal"
 )
 
@@ -101,23 +97,11 @@ func (s *stubSess) Reconcile(ctx context.Context) error {
 
 // ---------- 环境 ----------
 
-// newTermAPIEnv 复用改密链路的脚手架：新库的 must_change_password 会把一切
-// 挡成 403，必须真的走一遍登录/改密/重登（测试桩与真实装配漂移是 M1 冻结
-// 事故的成因）。
 func newTermAPIEnv(t *testing.T, sm api.TermSessions) *pwEnv {
 	t.Helper()
-	const initial = "tsess-initial-123"
-	const newer = "tsess-changed-456"
-	e := newPWEnvWith(t, initial, func(d *api.AuthDeps) {
+	return newPWEnvWith(t, func(d *api.AuthDeps) {
 		d.TermSessions = sm
 	})
-	e.login(initial)
-	if code, body := e.do("POST", "/api/password",
-		`{"old":"`+initial+`","new":"`+newer+`"}`); code != http.StatusOK {
-		t.Fatalf("改密失败: %d %+v", code, body)
-	}
-	e.login(newer)
-	return e
 }
 
 func sessList(id int64, title string, alive bool) []terminal.SessionMeta {
@@ -142,45 +126,6 @@ func sessionsOf(t *testing.T, body map[string]any) []map[string]any {
 
 // ---------- 测试 ----------
 
-// 未登录一律 401（终端页在登录后才被访问，没有公开理由）。
-// 注意环境要"已接线"，否则 401 可能只是 501 兜底的结果。
-func TestTermSessionRoutesRequireAuth(t *testing.T) {
-	db := openDB(t)
-	if err := auth.SetInitialPassword(db, "authz-initial-123"); err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(api.NewRouter(nil, api.AuthDeps{
-		DB:           db,
-		Sessions:     auth.NewSessionStore(db, time.Now, 24*time.Hour),
-		Limiter:      auth.NewLoginLimiter(time.Now, 5, 10*time.Minute),
-		Clock:        time.Now,
-		TermSessions: &stubSess{},
-	}))
-	defer srv.Close()
-
-	// 不带 cookie 的裸 client
-	var bare http.Client
-	for _, tc := range []struct{ method, path string }{
-		{"GET", "/api/term/sessions"},
-		{"POST", "/api/term/sessions"},
-		{"PATCH", "/api/term/sessions/1"},
-		{"DELETE", "/api/term/sessions/1?confirm=1"},
-	} {
-		req, err := http.NewRequest(tc.method, srv.URL+tc.path, strings.NewReader("{}"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("X-Requested-With", "litepanel")
-		resp, err := bare.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("%s %s 应 401, got %d", tc.method, tc.path, resp.StatusCode)
-		}
-	}
-}
 
 func TestTermSessionsList(t *testing.T) {
 	sm := &stubSess{list: sessList(3, "跑备份", true)}
@@ -344,17 +289,8 @@ func TestTermSessionsListErrorIs5xx(t *testing.T) {
 // 装配层没接终端会话模块时必须 501，而不是 200 + 空列表 ——
 // 后者会被前端渲染成"你的服务器上没有任何终端会话"。
 //
-// 必须登录后再取：未登录拿到的 401 来自鉴权中间件，与装没接线无关，
-// 用它断言 501 等于什么都没断言。
 func TestTermSessionsNotWiredIs501(t *testing.T) {
-	const initial, newer = "nowire-initial-123", "nowire-changed-456"
-	e := newPWEnvWith(t, initial, func(d *api.AuthDeps) { /* TermSessions 故意留空 */ })
-	e.login(initial)
-	if code, body := e.do("POST", "/api/password",
-		`{"old":"`+initial+`","new":"`+newer+`"}`); code != http.StatusOK {
-		t.Fatalf("改密失败: %d %+v", code, body)
-	}
-	e.login(newer)
+	e := newPWEnvWith(t, func(d *api.AuthDeps) { /* TermSessions 故意留空 */ })
 
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/term/sessions"},

@@ -62,8 +62,7 @@ describe('store.dir 绝不允许是 undefined', () => {
   function withList(payload: unknown) {
     const get = vi.fn(async () => payload);
     resetApi();
-    setApi({ get, post: vi.fn(), del: vi.fn() } as never,
-      { pathname: '/', search: '', assign: () => {} }, vi.fn() as never);
+    setApi({ get, post: vi.fn(), del: vi.fn() } as never, vi.fn() as never);
     return get;
   }
 
@@ -108,7 +107,7 @@ describe('files store：目录加载', () => {
   it('open 用响应回显的 path，而不是发出去的参数', async () => {
     // 符号链接会让两者指向不同目录，而 selectedPaths 用的是 dir：
     // 不一致时一次删除会打到隔壁目录的同名文件上。
-    setApi(fakeApi(() => page({ path: '/real/target' })) as never, location);
+    setApi(fakeApi(() => page({ path: '/real/target' })) as never);
     const s = useFilesStore();
     await s.open('/link/to/dir');
     expect(s.dir).toBe('/real/target');
@@ -120,13 +119,10 @@ describe('files store：目录加载', () => {
 
   it('加载失败时保留旧列表，只置 error', async () => {
     let boom = false;
-    setApi(
-      fakeApi((url) => {
+    setApi(fakeApi((url) => {
         if (boom) throw { code: 'server', message: '磁盘错误', status: 500 };
         return page();
-      }) as never,
-      location,
-    );
+      }) as never);
     const s = useFilesStore();
     await s.open('/data');
     expect(s.entries).toHaveLength(2);
@@ -138,7 +134,7 @@ describe('files store：目录加载', () => {
   });
 
   it('换目录清空选中（跨目录误删的唯一防线）', async () => {
-    setApi(fakeApi(() => page()) as never, location);
+    setApi(fakeApi(() => page()) as never);
     const s = useFilesStore();
     await s.open('/data');
     s.toggleSelect('a');
@@ -148,7 +144,7 @@ describe('files store：目录加载', () => {
   });
 
   it('查询参数带 page/size/sort/order/show_hidden', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     s.hidden = true;
     await s.open('/data');
@@ -164,7 +160,7 @@ describe('files store：目录加载', () => {
   });
 
   it('setSort 同列再点翻方向，并重新拉取（排序在后端做）', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     const before = urls.length;
@@ -179,14 +175,11 @@ describe('files store：目录加载', () => {
   });
 
   it('loadMore 追加而不替换；到顶后不再发请求', async () => {
-    setApi(
-      fakeApi((url) =>
+    setApi(fakeApi((url) =>
         url.includes('page=2')
           ? page({ page: 2, total: 3, entries: [entry('c')] })
           : page({ total: 3 }),
-      ) as never,
-      location,
-    );
+      ) as never);
     const s = useFilesStore();
     await s.open('/data');
     expect(s.hasMore).toBe(true);
@@ -201,7 +194,7 @@ describe('files store：目录加载', () => {
 
 describe('files store：选择与剪贴板', () => {
   it('selectedPaths 用当前目录拼绝对路径', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     s.toggleSelect('a');
@@ -210,7 +203,7 @@ describe('files store：选择与剪贴板', () => {
   });
 
   it('全选再点一次取消全选', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     s.selectAll();
@@ -222,7 +215,7 @@ describe('files store：选择与剪贴板', () => {
   // 剪切 = 移动。提交完必须清剪贴板：源已经不在了，留着下一次粘贴只会
   // 报"源不存在"，而用户看不出为什么。
   it('粘贴剪切：提交 move 到当前目录，成功后清剪贴板', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     s.toggleSelect('a');
@@ -237,7 +230,7 @@ describe('files store：选择与剪贴板', () => {
 
   // 复制可以反复粘到不同目录 —— 那正是复制的语义，不能跟着清。
   it('粘贴复制：提交 copy 且保留剪贴板', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     s.toggleSelect('a');
@@ -249,7 +242,7 @@ describe('files store：选择与剪贴板', () => {
   });
 
   it('没选中时 setClip 不写剪贴板（粘贴按钮该禁用）', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     s.setClip('cut');
@@ -260,7 +253,7 @@ describe('files store：选择与剪贴板', () => {
 
 describe('files store：删除 / 建目录 / 改名', () => {
   it('删除提交选中项的绝对路径，回 job_id', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     s.toggleSelect('a');
@@ -274,8 +267,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
   // 可行的出路是永久删除。靠中文文案子串匹配会在改文案时静默失效，
   // 所以这里断言的是 code 旗标。
   it('trash_unwritable 置旗标（不是只留一行文案）', async () => {
-    setApi(
-      fakeApi((url) => {
+    setApi(fakeApi((url) => {
         // 只有 delete 这一发抛错。让 GET /fs/list 也抛的话，open 会先
         // 置上 trashUnwritable，于是"deleteSelected 忘了置旗标"这个 bug
         // 就测不到了（旗标被 open 顺手置上了）。
@@ -283,9 +275,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
           throw { code: 'trash_unwritable', message: '该盘只能永久删除', status: 422 };
         }
         return page();
-      }) as never,
-      location,
-    );
+      }) as never);
     const s = useFilesStore();
     await s.open('/data');
     s.toggleSelect('a');
@@ -295,7 +285,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
   });
 
   it('建目录拼在当前目录下', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     await s.mkdir('newdir');
@@ -305,7 +295,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
   // 后端 from/to 都必须是绝对路径（filemgr.AbsClean）。这里只发新名字的话，
   // 用户看到的是"文件名没问题，却提示必须是绝对路径"。
   it('改名发 from 与 to 都是绝对路径', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     await s.rename('a', 'b');
@@ -313,7 +303,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
   });
 
   it('根目录改名的 to 不能拼出 //（f2fs 上 "//" 与 "/" 不是一回事）', async () => {
-    setApi(fakeApi(() => page({ path: '/' })) as never, location);
+    setApi(fakeApi(() => page({ path: '/' })) as never);
     const s = useFilesStore();
     await s.open('/');
     await s.rename('a', 'b');
@@ -321,7 +311,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
   });
 
   it('名字带 / 直接拒绝，不去猜"是想移动还是想改名"', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const s = useFilesStore();
     await s.open('/data');
     await expect(s.rename('a', 'sub/b')).rejects.toThrow(/不能有 \//);
@@ -331,7 +321,7 @@ describe('files store：删除 / 建目录 / 改名', () => {
 
 describe('files store：回收站', () => {
   it('列表 null 兜成空数组', async () => {
-    setApi(fakeApi(() => ({ items: null })) as never, location);
+    setApi(fakeApi(() => ({ items: null })) as never);
     const s = useFilesStore();
     expect(await s.loadTrash()).toEqual([]);
   });
@@ -339,7 +329,7 @@ describe('files store：回收站', () => {
   // 危险操作服务端强制 ?confirm=1（设计 486）：漏了就是每个调用点
   // 都收到 400，而 400 在界面上只是"操作失败"四个字。
   it('清空与永久删除都带 confirm=1', async () => {
-    setApi(fakeApi(() => ({ removed: 3 })) as never, location);
+    setApi(fakeApi(() => ({ removed: 3 })) as never);
     const s = useFilesStore();
     expect(await s.emptyTrash()).toBe(3);
     await s.purgeTrash('abc/1');

@@ -38,7 +38,7 @@ command -v systemctl >/dev/null || { echo "环境里没有 systemd（Termux 上�
 
 # ---- 卸载分支：与安装对称，但数据默认保留 ----
 # 删配置/数据必须显式 --purge-data：装机时手滑同时敲 --uninstall --purge-data
-# 就把数据库（密码、设置、任务历史）全清了，而"重装一下试试"是常见动作。
+# 就把数据库（设置、任务历史）全清了，而"重装一下试试"是常见动作。
 if [ "$UNINSTALL" = 1 ]; then
     systemctl disable --now litepanel.service 2>/dev/null || true
     systemctl disable --now aria2.service 2>/dev/null || true
@@ -132,7 +132,7 @@ else
     [ -n "$ENV_DIR" ] && A2_DIR="$ENV_DIR"
 fi
 
-# 配置：没有就从模板生成，有了绝不动（用户手改的东西 + 已生效的密码策略）。
+# 配置：没有就从模板生成，有了绝不动（用户手改的东西）。
 if [ ! -f "$ETC/config.toml" ]; then
     TLS_ENABLED=false; TLS_CERT=''; TLS_KEY=''
     if [ "$WITH_TLS" = 1 ]; then
@@ -190,7 +190,7 @@ fi
 # 循环重启中（真机原话："监听地址设置成0.0.0.0会拒绝局域网访问"——实际是
 # 面板压根没活着）。与其让 systemd 每 2 秒撞一次墙再翻 journal，不如装前
 # 就把这三条拦下并给修复命令。门禁本身在 config.Validate，这里只做脚本
-# 能看懂的部分（listen/TLS/证书文件/密码是否已设），不是完整解析器。
+# 能看懂的部分（listen/TLS/证书文件），不是完整解析器。
 # toml_get <file> <section> <key>：按 TOML 节取值（容忍缩进、行内注释、单双引号）。
 #
 # 为什么不能一行 sed 了事（踩过）：`^key` 只匹配**顶格**写的键，而
@@ -233,7 +233,7 @@ preflight_config() {
     cert="$(toml_get "$f" tls cert_file)"
     key="$(toml_get "$f" tls key_file)"
     if { [ "$listen" = "0.0.0.0" ] || [ "$listen" = "::" ]; } && [ "$enabled" != "true" ]; then
-        echo "门禁：listen=$listen 但未启用 TLS，面板会拒绝启动（设计 4.1）。修复：给 [tls] 配证书（README 的 openssl 命令），或改回 listen = \"tailscale\"。" >&2
+        echo "门禁：listen=$listen 但未启用 TLS，面板会拒绝启动。修复：给 [tls] 配证书（README 的 openssl 命令），或改回 listen = \"tailscale\"。" >&2
         bad=1
     fi
     if [ "$enabled" = "true" ]; then
@@ -241,15 +241,6 @@ preflight_config() {
         if [ ! -s "$cert" ] || [ ! -s "$key" ]; then
             echo "门禁：tls enabled=true 但证书/私钥缺失或为空（cert=$cert key=$key）。一条生成含本机所有 IP 的自签证书：" >&2
             echo "  go run $REPO/deploy/mkcert.go /etc/litepanel/tls  # 或 README『HTTPS』里的 openssl 命令" >&2
-            bad=1
-        fi
-    fi
-    # 0.0.0.0 还要求已设密码。密码在 bcrypt 库里读不出明文，但"设过没有"
-    # 查得到；没有 sqlite3 时放手交给面板自己的报错，不强求预检全覆盖。
-    db="$(toml_get "$f" "" db_path)"
-    if { [ "$listen" = "0.0.0.0" ] || [ "$listen" = "::" ]; } && command -v sqlite3 >/dev/null && [ -f "$db" ]; then
-        if ! sqlite3 "$db" "select 1 from settings where key='password_hash' limit 1" 2>/dev/null | grep -q 1; then
-            echo "门禁：listen=$listen 但数据库里还没设过密码——首次部署必须先走 tailscale/127.0.0.1 登录改密，之后再开 0.0.0.0（这是门禁的本意：防裸奔，不是拦初见）。" >&2
             bad=1
         fi
     fi
@@ -286,6 +277,4 @@ done
 
 echo
 echo "完成，两个服务都 active 且已开机自启。"
-echo "首次部署读一次性初始密码："
-echo "  journalctl -u litepanel -n 5"
 echo "监听地址：config.toml 里 listen（默认 tailscale 自动探测，回落 127.0.0.1）"

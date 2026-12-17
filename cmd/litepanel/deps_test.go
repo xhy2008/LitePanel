@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"litepanel/internal/auth"
 	"litepanel/internal/config"
 	"litepanel/internal/filemgr"
 	"litepanel/internal/logx"
@@ -36,9 +35,9 @@ func TestBuildDepsWiresAccessLogInDebug(t *testing.T) {
 	}
 
 	srv := newTestServer(t, deps)
-	get(t, srv, "/api/me")
+	get(t, srv, "/api/ping")
 	if logx.Enabled {
-		if !strings.Contains(log.String(), "/api/me") {
+		if !strings.Contains(log.String(), "/api/ping") {
 			t.Errorf("调试构建访问日志应含请求路径, got %q", log.String())
 		}
 	} else if log.Len() != 0 {
@@ -58,40 +57,9 @@ func TestBuildDepsSilentByDefault(t *testing.T) {
 	}
 
 	srv := newTestServer(t, deps)
-	get(t, srv, "/api/me")
+	get(t, srv, "/api/ping")
 	if log.Len() != 0 {
 		t.Errorf("默认不该有日志, got %q", log.String())
-	}
-}
-
-// 会话有效期与限流阈值是安全参数，装配错位会静默削弱安全性。
-func TestBuildDepsSecurityParams(t *testing.T) {
-	db := openTestDB(t)
-	deps := buildDeps(db, config.Config{TLS: config.TLSConfig{Enabled: true}}, ws.NewHub(), false, nil)
-
-	if !deps.SecureCookie {
-		t.Error("启用 TLS 时 cookie 必须带 Secure")
-	}
-	if deps.Sessions == nil || deps.Limiter == nil {
-		t.Fatal("Sessions / Limiter 必须装配")
-	}
-
-	// 未启用 TLS → Secure 必须关，否则明文 HTTP 下 cookie 根本存不住。
-	db2 := openTestDB(t)
-	if buildDeps(db2, config.Config{}, ws.NewHub(), false, nil).SecureCookie {
-		t.Error("明文 HTTP 下 cookie 不该带 Secure")
-	}
-
-	// 锁定阈值：第 6 次错误必须被拒（429），阈值若被写松等于没有锁定。
-	lim := auth.NewLoginLimiter(time.Now, 5, 10*time.Minute)
-	for i := 0; i < 5; i++ {
-		if !lim.Allow("1.2.3.4") {
-			t.Fatalf("第 %d 次本应允许", i+1)
-		}
-		lim.Fail("1.2.3.4")
-	}
-	if lim.Allow("1.2.3.4") {
-		t.Error("5 次失败后应锁定")
 	}
 }
 

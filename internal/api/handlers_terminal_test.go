@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"encoding/json"
-	"net/http"
 	"testing"
 
 	"litepanel/internal/api"
@@ -26,37 +25,12 @@ func (s *stubProber) Health() terminal.Health { s.calls++; return s.h }
 // M1 冻结事故的成因）。
 func newTermEnv(t *testing.T, p api.TermProber) *pwEnv {
 	t.Helper()
-	const initial = "term-initial-123"
-	const newer = "term-changed-456"
-	e := newPWEnvWith(t, initial, func(d *api.AuthDeps) { d.Term = p })
-	e.login(initial)
-	if code, body := e.do("POST", "/api/password",
-		`{"old":"`+initial+`","new":"`+newer+`"}`); code != http.StatusOK {
-		t.Fatalf("改密失败: %d %+v", code, body)
-	}
-	// 改密会吊销全部会话，必须重新登录才能继续用这个 client。
-	e.login(newer)
-	return e
+	return newPWEnvWith(t, func(d *api.AuthDeps) { d.Term = p })
 }
 
 func (e *pwEnv) termHealth() (int, map[string]any) {
 	e.t.Helper()
 	return e.do("GET", "/api/term/health", "")
-}
-
-// 未登录必须 401：这个端点只在终端页（登录后）被消费，不像 metrics 那样
-// 登录页也要画，所以没有公开的理由。
-func TestTermHealthRequiresAuth(t *testing.T) {
-	// 环境本身必须是"终端已接线"的：否则 401 可能被误读成 501 兜底的结果。
-	// newPWEnvWith 造的服务器默认就是未登录态（cookie jar 里没有会话），
-	// 所以不需要额外的登出动作。
-	e := newPWEnvWith(t, "term-initial-123", func(d *api.AuthDeps) {
-		d.Term = &stubProber{h: terminal.Health{Available: true, Version: "3.7c"}}
-	})
-	code, _ := e.termHealth()
-	if code != 401 {
-		t.Fatalf("未登录应 401, got %d", code)
-	}
 }
 
 func TestTermHealthReportsAvailable(t *testing.T) {

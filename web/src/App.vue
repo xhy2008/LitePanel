@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
 import { useBreakpoint } from './composables/useBreakpoint';
 import SideNav from './layout/SideNav.vue';
 import MobileTabMenu from './layout/MobileTabMenu.vue';
@@ -9,8 +8,6 @@ import RightRail from './layout/RightRail.vue';
 import MetricTicks from './components/metrics/MetricTicks.vue';
 import MetricsPanel from './components/metrics/MetricsPanel.vue';
 import { tickBars } from './composables/metricsTicks';
-import ForcePassword from './views/ForcePassword.vue';
-import { useAuthStore } from './stores/auth';
 import { useQuickCmdStore } from './stores/quickcmd';
 import { useTerminalStore } from './stores/terminal';
 import { attachMetrics, metricsState } from './composables/useMetrics';
@@ -21,16 +18,7 @@ import type { DiskUsage } from './api/metrics';
 // 三栏 Grid 骨架 + 断点分支（设计 16.1）。
 // 用组件级 v-if 而不是 CSS display:none：手机端不该为看不见的右栏
 // 付出渲染与 WS 订阅成本。
-const route = useRoute();
 const { bp } = useBreakpoint();
-const auth = useAuthStore();
-
-// 强制改密闸门：后端在未改密时对业务 API 返回 403，
-// 前端直接把内容区换成改密表单，避免用户对着点不动的按钮猜。
-const gated = computed(() => auth.loggedIn && auth.mustChangePassword);
-
-// 登录等裸页不套外壳。
-const bare = computed(() => route.matched.some((r) => r.meta?.bare));
 
 // 仪表盘数据接线（useMetrics）。
 // 接入点在新业务 API 前：首屏不能等 WS 握手，用 HTTP 快照垫第一帧。
@@ -91,34 +79,12 @@ function showToast(msg: string) {
 
 function drain(msg: string, clear: () => void) {
   if (!msg) return;
-  // 裸页（登录）不渲染外壳，也就没有 toast —— 这时候绝对不能清空：
-  // 清掉就等于"消息在一个没人能看见的地方被消费掉了"，用户既看不到
-  // 也再不会看到。留着它，登录进外壳之后自然会被取走。
-  if (bare.value) return;
   showToast(msg);
   clear();
 }
 
 watch(() => quickcmd.notice, (m) => drain(m, () => quickcmd.clearNotice()));
 watch(() => terminal.notice, (m) => drain(m, () => terminal.clearNotice()));
-
-// 补一次账：上面"裸页不许清空"把消息留了下来，而 watch 只在值变化的
-// 时候触发 —— 登录页里躺着的那条，进外壳时值并没有变，谁也不会再提。
-// 没有这一步，"留着"就变成"永远丢掉"，比清掉更难查。
-//
-// 触发点是 bare 而不是 onMounted：App 自己不参与路由，从登录页进外壳
-// 时它不会重新挂载，onMounted 一辈子只跑一次，正好错过要补的那一次。
-function drainPending() {
-  drain(quickcmd.notice, () => quickcmd.clearNotice());
-  drain(terminal.notice, () => terminal.clearNotice());
-}
-
-// 不需要 onMounted 版：进入非裸页只有"从裸页过来"这一条路（路由守卫
-// 会把未登录访问业务页的先赶到登录页），而那条路 watch(bare) 必然触发。
-// 变异测试删掉 onMounted(drainPending) 全绿 —— 它就是死代码，删。
-watch(bare, (isBare) => {
-  if (!isBare) drainPending();
-});
 
 onUnmounted(() => {
   if (toastTimer) clearTimeout(toastTimer);
@@ -131,9 +97,7 @@ watch(bp, () => (railOpen.value = false));
 </script>
 
 <template>
-  <router-view v-if="bare" />
-
-  <div v-else class="shell" :class="'bp-' + bp">
+  <div class="shell" :class="'bp-' + bp">
     <header v-if="bp === 'phone'" class="mobile-topbar">
       <MobileTabMenu />
       <MetricTicks :bars="bars" />
@@ -152,8 +116,7 @@ watch(bp, () => (railOpen.value = false));
     </nav>
 
     <main class="content">
-      <ForcePassword v-if="gated" />
-      <router-view v-else />
+      <router-view />
     </main>
 
     <div v-if="toastMsg" class="toast" role="status">{{ toastMsg }}</div>

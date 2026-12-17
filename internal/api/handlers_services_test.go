@@ -23,7 +23,7 @@ type svcEnv struct {
 func newSvcEnv(t *testing.T) *svcEnv {
 	t.Helper()
 	e := &svcEnv{}
-	pw := newPWEnvWith(t, "initial-pass-123", func(d *api.AuthDeps) {
+	pw := newPWEnvWith(t, func(d *api.AuthDeps) {
 		sup := service.NewSupervisor(d.DB)
 		// 生产里这步在 cmd/litepanel 的 wireServices（装配归装配、路由归路由）。
 		sup.OnEvent(api.BroadcastServiceEvent(d.Hub))
@@ -32,14 +32,6 @@ func newSvcEnv(t *testing.T) *svcEnv {
 		e.sup = sup
 	})
 	e.pwEnv = pw
-	pw.login("initial-pass-123")
-	// 初始密码状态下除改密外一律 403，先把它改掉。
-	if code, body := pw.do("POST", "/api/password",
-		`{"old":"initial-pass-123","new":"service-test-pass-9"}`); code != http.StatusOK {
-		pw.t.Fatalf("改初始密码失败: %d %+v", code, body)
-	}
-	// 改密会吊销所有会话（包括当前这个），必须重新登录。
-	pw.login("service-test-pass-9")
 	return e
 }
 
@@ -100,25 +92,7 @@ func pidAlive(pid int) bool {
 
 // 服务接口能启停任意命令，必须鉴权。回归目标是真实路由表，
 // 不是测试自己搭的小 router —— 漏挂 authed() 这类错只有这里能抓到。
-func TestServicesRequireAuth(t *testing.T) {
-	var sup *service.Supervisor
-	e := newPWEnvWith(t, "initial-pass-123", func(d *api.AuthDeps) {
-		sup = service.NewSupervisor(d.DB)
-		d.Services = sup
-	})
-	// 故意不登录。
-	for _, c := range []struct{ method, path string }{
-		{"GET", "/api/services"},
-		{"POST", "/api/services/1/toggle"},
-		{"DELETE", "/api/services/1"},
-	} {
-		code, _ := e.do(c.method, c.path, "")
-		if code != http.StatusUnauthorized {
-			t.Fatalf("%s %s 未登录应 401, got %d", c.method, c.path, code)
-		}
-	}
-	_ = sup
-}
+
 
 // ---------- CRUD ----------
 

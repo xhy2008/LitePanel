@@ -43,7 +43,7 @@ export const useSettingsStore = defineStore('settings', {
     canSave: (s) => Object.keys(s.dirty).length > 0 && !s.saving,
 
     groups: (s) => {
-      const order = ['dashboard', 'auth', 'files', 'services', 'terminal', 'download'];
+      const order = ['dashboard', 'files', 'services', 'terminal', 'download'];
       const byGroup = new Map<string, SettingItem[]>();
       for (const it of s.items) {
         const arr = byGroup.get(it.group) ?? [];
@@ -127,18 +127,6 @@ export const useSettingsStore = defineStore('settings', {
       }
     },
 
-    async revokeAllSessions(): Promise<boolean> {
-      this.error = '';
-      try {
-        const { api } = getApi();
-        await api.post('/api/sessions/revoke-all');
-        // 后端把当前会话也吊销并清了 cookie；交给路由守卫跳登录。
-        return true;
-      } catch (e) {
-        this.error = messageOf(e);
-        return false;
-      }
-    },
   },
 });
 

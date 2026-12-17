@@ -145,7 +145,7 @@ describe('describeService（D21 三态）', () => {
 describe('services store', () => {
   it('load 填充列表', async () => {
     const { api } = fakeApi([row(), row({ id: 2, name: 'aria2' })]);
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
     expect(s.items.map((i) => i.name)).toEqual(['llama-server', 'aria2']);
@@ -155,7 +155,7 @@ describe('services store', () => {
   // 后端空列表返回 []；万一返回 null，前端 .map 会炸整个视图。
   it('后端返回 null 时不炸', async () => {
     const api = { ...fakeApi().api, get: vi.fn(async () => ({ services: null })) };
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
     expect(s.items).toEqual([]);
@@ -169,7 +169,7 @@ describe('services store', () => {
     api.post = vi.fn(
       () => new Promise((r) => (resolvePost = r)) as Promise<ServiceRow>,
     );
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
 
@@ -189,7 +189,7 @@ describe('services store', () => {
     api.post = vi.fn(async () => {
       throw { code: 'start_failed', message: '启动失败', status: 409 };
     });
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
 
@@ -206,7 +206,7 @@ describe('services store', () => {
     api.post = vi.fn(
       () => new Promise((r) => (resolvePost = r)) as Promise<ServiceRow>,
     );
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
 
@@ -221,7 +221,7 @@ describe('services store', () => {
   // 一直显示"运行中"直到下次刷新。
   it('applyEvent 就地合并 WS 状态', async () => {
     const { api } = fakeApi([row({ state: 'running', pid: 10 })]);
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
 
@@ -236,7 +236,7 @@ describe('services store', () => {
 
   it('applyEvent 遇到未知 id 时重拉列表', async () => {
     const { api } = fakeApi([row()]);
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.load();
     s.applyEvent({ id: 999, state: 'running' });
@@ -246,7 +246,7 @@ describe('services store', () => {
 
   it('create / remove 调对应接口并刷新', async () => {
     const { api } = fakeApi();
-    setApi(api as any, { pathname: '/', search: '', assign: () => {} });
+    setApi(api as any);
     const s = useServicesStore();
     await s.create({ name: 'x', kind: 'command', start_cmd: 'sleep 1' });
     expect(api.post).toHaveBeenCalledWith('/api/services', {

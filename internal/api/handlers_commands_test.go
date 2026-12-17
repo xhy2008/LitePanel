@@ -131,34 +131,12 @@ func (f *fakeCommands) Busy(_ context.Context, ids []int64) (map[int64]quickcmd.
 
 func newCmdEnv(t *testing.T, c api.Commands) *pwEnv {
 	t.Helper()
-	const initial = "cmd-initial-123"
-	const newer = "cmd-changed-456"
-	e := newPWEnvWith(t, initial, func(d *api.AuthDeps) { d.Commands = c })
-	e.login(initial)
-	if code, body := e.do("POST", "/api/password",
-		`{"old":"`+initial+`","new":"`+newer+`"}`); code != http.StatusOK {
-		t.Fatalf("改密失败: %d %+v", code, body)
-	}
-	e.login(newer)
-	return e
+	return newPWEnvWith(t, func(d *api.AuthDeps) { d.Commands = c })
 }
 
 func (e *pwEnv) cmd(method, path, body string) (int, map[string]any) {
 	e.t.Helper()
 	return e.do(method, "/api/commands"+path, body)
-}
-
-// 未登录必须 401：快捷命令能执行任意 shell，这是全面板最敏感的接口。
-func TestCommandsRequireAuth(t *testing.T) {
-	e := newPWEnvWith(t, "cmd-initial-123", func(d *api.AuthDeps) {
-		d.Commands = newFakeCommands()
-	})
-	if code, _ := e.do("GET", "/api/commands", ""); code != http.StatusUnauthorized {
-		t.Fatalf("未登录应 401, got %d", code)
-	}
-	if code, _ := e.do("POST", "/api/commands/1/run", "{}"); code != http.StatusUnauthorized {
-		t.Fatalf("执行接口未登录应 401, got %d", code)
-	}
 }
 
 func TestCommandsListFields(t *testing.T) {

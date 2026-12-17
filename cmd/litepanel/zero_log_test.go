@@ -227,25 +227,11 @@ func TestReleaseBuildProducesNoLogFiles(t *testing.T) {
 	port := freePort(t)
 	writePanelConfig(t, dir, port)
 
-	// 第一遍：全新数据库。stderr 的唯一合法输出是 R4 豁免的一次性初始密码
-	// 行 —— "必须可见"与"只有这一行可见"是同一枚硬币的两面，这里把两面
-	// 都钉住。
-	out1 := runPanelOnce(t, bin, dir, port, 4*time.Second)
-	lines := nonEmptyLines(out1)
-	if len(lines) != 1 || !strings.Contains(lines[0], "一次性初始密码") {
-		t.Fatalf("首启 stderr 应只有初始密码一行, got:\n%s", out1)
-	}
-	// release 走 CSPRNG 路径：密码不该恰好是 debug 的固定值（钉住构建标签
-	// 真的分开了两条实现 —— 反过来 dev 值出现在 release 产物里就是灾难）。
-	if strings.Contains(out1, "12345") {
-		t.Fatalf("release 产物泄露了调试固定密码:\n%s", out1)
-	}
-
-	// 第二遍：密码已设置，没有任何 R4 豁免理由，stderr 必须零字节。
+	// 第一遍：全新数据库。stderr 必须零字节 —— 发布构建不落任何日志文本。
 	// 这就是"发布构建的 logx 调用全是空操作"的进程级证明。
-	out2 := runPanelOnce(t, bin, dir, port, 4*time.Second)
-	if out2 != "" {
-		t.Fatalf("release 第二遍运行 stderr 必须为空, got:\n%s", out2)
+	out1 := runPanelOnce(t, bin, dir, port, 4*time.Second)
+	if out1 != "" {
+		t.Fatalf("release 首启 stderr 必须为空, got:\n%s", out1)
 	}
 
 	// 落盘面：除配置与数据库（含 WAL 伴随文件）外不许有任何文件。
@@ -300,11 +286,6 @@ func TestDebugBuildDoesLog(t *testing.T) {
 	// 独有的形状：stderrNote 的行不带它。有带级别的日志行 = 管道活。
 	if !regexp.MustCompile(`\d{2}:\d{2}:\d{2}\.\d{3}\s+(DEBUG|INFO|WARN|ERROR)`).MatchString(out) {
 		t.Fatalf("debug 产物的 stderr 应含带时间戳与级别的日志行, got:\n%s", out)
-	}
-	// 调试固定初始密码（initpass_debug.go）：一并钉住"标签分开的不仅是
-	// 日志，还有密码策略"。
-	if !strings.Contains(out, "12345") {
-		t.Fatalf("debug 产物应使用调试初始密码, got:\n%s", out)
 	}
 }
 

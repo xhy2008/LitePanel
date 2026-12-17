@@ -90,31 +90,5 @@ describe('壳层 toast', () => {
     expect(w.find('.toast').exists()).toBe(false);
   });
 
-  // 裸页（登录页）不套外壳，自然也没有 toast。注意：只断言".toast 不在"
-  // 是条空话 —— 这个组件不挂 App 也能过。所以同时要求 notice 原封不动
-  // 留着：那才是"壳层根本没参与"的证据。
-  it('裸页（登录）不渲染外壳，notice 也不被裸页取走', async () => {
-    const { w } = await mountApp('/login');
-    useQuickCmdStore().notice = '不该出现';
-    await flushPromises();
-    expect(w.find('.toast').exists()).toBe(false);
-    // 登录页没有外壳，谁都不该把 notice 当自己的东西清掉：清了就等于
-    // "消息在没人看见的地方被消费掉了"。
-    expect(useQuickCmdStore().notice).toBe('不该出现');
-  });
 
-  // 上一条留下来的东西必须有人接：watch 只在"值变了"的时候触发，
-  // 裸页里攒下的那条如果只靠 watch，进外壳之后依然一声不响 ——
-  // 于是"存着"变成"永远丢掉"，比直接清掉更难查。
-  it('从裸页进外壳之后，攒下的 notice 补显示出来', async () => {
-    const { w, router } = await mountApp('/login');
-    useQuickCmdStore().notice = '攒着的话';
-    await flushPromises();
-    expect(w.find('.toast').exists()).toBe(false);
-
-    await router.push('/quick');
-    await flushPromises();
-    expect(w.find('.toast').text()).toContain('攒着的话');
-    expect(useQuickCmdStore().notice).toBe('');
-  });
 });

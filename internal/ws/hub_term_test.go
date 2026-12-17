@@ -18,7 +18,7 @@ import (
 
 // 1. 新订阅者通知
 func TestJoinCallbackFiresPerNewSubscriber(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 
 	var mu sync.Mutex
 	var joined []*Client
@@ -71,7 +71,7 @@ func TestJoinCallbackFiresPerNewSubscriber(t *testing.T) {
 
 // 2. 单点投递：只给一个客户端，其他订阅者收不到
 func TestSendBinToReachesOnlyTarget(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 
 	c1 := f.dial()
 	c2 := f.dial()
@@ -129,7 +129,7 @@ func TestSendBinToReachesOnlyTarget(t *testing.T) {
 
 // 3. 入站二进制路由
 func TestInboundBinaryRoutedByChannel(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 
 	type got struct {
 		ch, payload string
@@ -167,7 +167,7 @@ func TestInboundBinaryRoutedByChannel(t *testing.T) {
 // 里的订阅校验，只有这条会红 —— 前缀未注册那条测不到它）。
 // 否则任何已登录连接都能往它没订阅的会话里灌按键。
 func TestInboundBinaryRequiresSubscription(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 
 	var mu sync.Mutex
 	hit := 0
@@ -200,7 +200,7 @@ func TestInboundBinaryRequiresSubscription(t *testing.T) {
 
 // 没有注册处理器的频道前缀：必须回 err 而不是静默丢弃，也不能崩
 func TestInboundBinaryUnknownChannelGetsError(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	f.hub.OnBinary("term:", func(*Client, string, []byte) {
 		t.Error("不该路由到 term 处理器")
 	})
@@ -222,7 +222,7 @@ func TestInboundBinaryUnknownChannelGetsError(t *testing.T) {
 // 登记等于"永远不登记"——表现是新开的标签页一片空白，要等下一条命令
 // 才有字，而且不报任何错。
 func TestOnJoinPrefixFiresForAnySessionChannel(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 
 	var mu sync.Mutex
 	var hits []string

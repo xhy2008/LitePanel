@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe('attachJobStream', () => {
   it('订阅 fsjobs 频道（频道名写错就一条也收不到）', () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const store = useFsJobsStore();
     const w = fakeWs();
     const stop = attachJobStream({ store, wsClient: w });
@@ -66,7 +66,7 @@ describe('attachJobStream', () => {
   // 这条是整个前端的立足点：进度推不落进 store，抽屉就永远停在旧数字，
   // 而任务在后台跑得好好的 —— 后端全绿、编译通过，只有界面看得见。
   it('fsjobs 帧推进 store', () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const store = useFsJobsStore();
     store.items = [row()];
     const w = fakeWs();
@@ -80,7 +80,7 @@ describe('attachJobStream', () => {
   });
 
   it('退订后不再改 store', () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const store = useFsJobsStore();
     store.items = [row()];
     const w = fakeWs();
@@ -95,7 +95,7 @@ describe('attachJobStream', () => {
 // 得先点浮动按钮。列表本身在挂载时就拉好了 —— 角标数字不打开也得准。
 async function openDrawer(items: JobRow[] = []) {
   const api = fakeApi(items);
-  setApi(api as never, location);
+  setApi(api as never);
   const w = mount(JobDrawer, { props: { wsClient: fakeWs() as never } });
   await flushPromises();
   await w.find('.job-fab').trigger('click');

@@ -56,7 +56,7 @@ function boot(items: SettingItem[]) {
     patch: vi.fn(async () => ({})),
     del: vi.fn(async () => ({})),
   };
-  setApi(api as never, { pathname: '/', search: '', assign() {} } as never);
+  setApi(api as never);
   return { api, pinia };
 }
 

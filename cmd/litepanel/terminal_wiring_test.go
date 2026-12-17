@@ -14,7 +14,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"litepanel/internal/api"
 	"litepanel/internal/config"
 	"litepanel/internal/store"
 	"litepanel/internal/terminal"
@@ -36,9 +35,6 @@ import (
 func TestTerminalHealthIsWired(t *testing.T) {
 	db := openTestDB(t)
 	const pwd = "term-wiring-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 
 	// 只调生产装配函数，**不在测试里赋 deps.Term**：手动赋值就等于把
 	// "main 到底接没接"这件事排除在测试之外，生产漏接也照样绿。
@@ -50,10 +46,8 @@ func TestTerminalHealthIsWired(t *testing.T) {
 	}
 
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/term/health", nil)
-	req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 	rec := httptest.NewRecorder()
 	srv.Config.Handler.ServeHTTP(rec, req)
 
@@ -111,9 +105,6 @@ func TestTerminalBridgeIsWiredToHub(t *testing.T) {
 	db := openTestDB(t)
 	requireTermSessionsTable(t, db)
 	const pwd = "bridge-wiring-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	hub := ws.NewHub()
 	tw := wireTerminal(db, hub) // 生产装配函数，测试里绝不自己 new Manager
 	if tw == nil || tw.Sessions == nil || tw.Bridge == nil {
@@ -124,13 +115,11 @@ func TestTerminalBridgeIsWiredToHub(t *testing.T) {
 	deps := buildDeps(db, config.Config{}, hub, false, nil)
 	deps.TermSessions = tw.Sessions
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
 	// 会话由 REST 建（前端就是这么做的），桥接那边事先毫不知情
 	req := httptest.NewRequest(http.MethodPost, "/api/term/sessions",
 		strings.NewReader(`{"title":"两人一屏"}`))
 	req.Header.Set("X-Requested-With", "litepanel")
-	req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 	rec := httptest.NewRecorder()
 	srv.Config.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -148,9 +137,9 @@ func TestTerminalBridgeIsWiredToHub(t *testing.T) {
 	// 用**数字 id** 拼频道：前端拿到的 id 来自 REST，桥接的频道口径必须一致
 	ch := "term:" + strconv.FormatInt(created.Session.ID, 10)
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws"
-	a := dialWS(t, wsURL, token)
+	a := dialWS(t, wsURL)
 	defer a.Close()
-	b := dialWS(t, wsURL, token)
+	b := dialWS(t, wsURL)
 	defer b.Close()
 	for _, c := range []*websocket.Conn{a, b} {
 		if err := c.WriteMessage(websocket.TextMessage,

@@ -24,9 +24,6 @@ import (
 func TestServiceEventReachesWS(t *testing.T) {
 	db := openTestDB(t)
 	const pwd = "svc-wiring-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	hub := ws.NewHub()
 	// 用生产装配函数：测试里绝不出 OnEvent/OnLog，否则生产漏接也测不出来。
 	sup := wireServices(db, hub)
@@ -35,9 +32,8 @@ func TestServiceEventReachesWS(t *testing.T) {
 	deps.Services = sup
 
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws"
-	c := dialWS(t, wsURL, token)
+	c := dialWS(t, wsURL)
 	if err := c.WriteMessage(websocket.TextMessage,
 		[]byte(`{"ch":"services","t":"sub"}`)); err != nil {
 		t.Fatal(err)

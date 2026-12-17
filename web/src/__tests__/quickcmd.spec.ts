@@ -37,7 +37,7 @@ describe('QuickCmdView 分段', () => {
     setActivePinia(createPinia());
     resetApi();
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(QuickCmdView);
     await flushPromises();
     expect(api.get).toHaveBeenCalledWith('/api/services');
@@ -51,7 +51,7 @@ describe('QuickCmdView 分段', () => {
   it('两个分段可切换', async () => {
     setActivePinia(createPinia());
     resetApi();
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(QuickCmdView);
     await flushPromises();
     const segs = w.findAll('.segb');
@@ -66,7 +66,7 @@ describe('QuickCmdView 分段', () => {
   it('切到快捷命令分段后渲染真列表，不是占位文案', async () => {
     setActivePinia(createPinia());
     resetApi();
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(QuickCmdView, { global: { plugins: [makeRouter()] } });
     await flushPromises();
     await w.findAll('.segb')[1].trigger('click');
@@ -80,7 +80,7 @@ describe('QuickCmdView 分段', () => {
   it('切回服务管理时分段整块卸载', async () => {
     setActivePinia(createPinia());
     resetApi();
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(QuickCmdView, { global: { plugins: [makeRouter()] } });
     await flushPromises();
     await w.findAll('.segb')[1].trigger('click');

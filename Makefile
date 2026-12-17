@@ -50,9 +50,9 @@ test-web:
 
 # 端到端冒烟：对着编译出来的二进制跑，验的是配置加载 → 路由装配 →
 # 静态资源 → tmux 桥接这条真实启动路径。Go 测试证不了这段（它自己 new 依赖）。
-# 前提：面板已在 PANEL_URL 上运行；密码在首次登录时由脚本自己改。
+# 前提：面板已在 PANEL_URL 上运行（接口不鉴权，不需要口令）。
 smoke: build
-	go run tools/smoke/main.go "$${PANEL_PASS:?PANEL_PASS=一次性密码或改后的密码}"
+	go run tools/smoke/main.go
 
 # D5 验收：kill -9 面板之后 tmux 会话必须还活着，重启后能认回来。
 smoke-restart: build

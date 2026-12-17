@@ -20,7 +20,7 @@ func TestAccessLogCompiledOutEvenWhenDebugFlagSet(t *testing.T) {
 	srv := httptest.NewServer(newDebugRouter(t, &log, true)) // debug=true 传进去
 	defer srv.Close()
 
-	resp, err := http.Get(srv.URL + "/api/me")
+	resp, err := http.Get(srv.URL + "/api/ping")
 	if err != nil {
 		t.Fatal(err)
 	}

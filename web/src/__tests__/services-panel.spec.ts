@@ -56,7 +56,7 @@ beforeEach(() => {
 describe('attachServiceStream', () => {
   it('订阅 services 频道', () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const store = useServicesStore();
     const w = fakeWs();
     const stop = attachServiceStream({ store, wsClient: w });
@@ -68,7 +68,7 @@ describe('attachServiceStream', () => {
   // 界面上就会一直挂着绿色 "PID 41287"，而进程早没了。
   it('services 帧推进 store', () => {
     const api = fakeApi([row()]);
-    setApi(api as never, location);
+    setApi(api as never);
     const store = useServicesStore();
     // 直接预置列表：attachServiceStream 不负责拉数据（那是视图的事），
     // 这里只验"事件真的落进 store"这一件事，不掺 HTTP。
@@ -82,7 +82,7 @@ describe('attachServiceStream', () => {
 
   it('退订后不再改 store', () => {
     const api = fakeApi([row()]);
-    setApi(api as never, location);
+    setApi(api as never);
     const store = useServicesStore();
     store.items = [row()];
     const w = fakeWs();
@@ -96,7 +96,7 @@ describe('attachServiceStream', () => {
 describe('ServicesPanel', () => {
   it('挂载即拉列表并渲染磁贴', async () => {
     const api = fakeApi([row({ name: 'frpc' }), row({ id: 2, name: 'aria2' })]);
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     expect(api.get).toHaveBeenCalledWith('/api/services');
@@ -106,7 +106,7 @@ describe('ServicesPanel', () => {
 
   // 空列表必须给"添加服务"的入口，否则新用户看到的是白板。
   it('空列表显示引导而不是空白', async () => {
-    setApi(fakeApi([]) as never, location);
+    setApi(fakeApi([]) as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     expect(w.find('.tile-add').exists()).toBe(true);
@@ -114,7 +114,7 @@ describe('ServicesPanel', () => {
 
   it('添加按钮打开表单，保存后刷新列表', async () => {
     const api = fakeApi([]);
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     await w.find('.tile-add').trigger('click');
@@ -127,7 +127,7 @@ describe('ServicesPanel', () => {
   // 就把服务和它的配置一起删了。
   it('点磁贴信息区打开编辑', async () => {
     const api = fakeApi([row({ id: 5, name: 'frpc' })]);
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     await w.find('.tinfo').trigger('click');
@@ -137,7 +137,7 @@ describe('ServicesPanel', () => {
 
   it('删除要确认，确认后才发请求', async () => {
     const api = fakeApi([row({ id: 5 })]);
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     await w.find('.tinfo').trigger('click');
@@ -151,7 +151,7 @@ describe('ServicesPanel', () => {
 
   it('取消确认不发删除请求', async () => {
     const api = fakeApi([row({ id: 5 })]);
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     await w.find('.tinfo').trigger('click');
@@ -164,7 +164,7 @@ describe('ServicesPanel', () => {
   it('日志按钮打开抽屉并订阅该服务的日志频道', async () => {
     const api = fakeApi([row({ id: 5 })]);
     const w2 = fakeWs();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: w2 as never } });
     await flushPromises();
     await w.find('.ib').trigger('click');
@@ -177,7 +177,7 @@ describe('ServicesPanel', () => {
   it('svclog 帧追加到已打开的抽屉', async () => {
     const api = fakeApi([row({ id: 5 })]);
     const w2 = fakeWs();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: w2 as never } });
     await flushPromises();
     await w.find('.ib').trigger('click');
@@ -190,7 +190,7 @@ describe('ServicesPanel', () => {
   it('关掉抽屉后退订该日志频道', async () => {
     const api = fakeApi([row({ id: 5 })]);
     const w2 = fakeWs();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServicesPanel, { props: { wsClient: w2 as never } });
     await flushPromises();
     await w.find('.ib').trigger('click');
@@ -207,7 +207,7 @@ describe('ServicesPanel', () => {
   // 计划要求 PC 居中弹窗、手机底部上滑。jsdom 的 innerWidth 是 1024
   // （tablet 档），所以这里断的是"非手机才居中"这条规则本身。
   it('非手机端日志用居中弹窗', async () => {
-    setApi(fakeApi([row({ id: 5 })]) as never, location);
+    setApi(fakeApi([row({ id: 5 })]) as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     await w.find('.ib').trigger('click');
@@ -217,7 +217,7 @@ describe('ServicesPanel', () => {
 
   // 后端明确写着：CMD 类型随面板存活，面板重启会一并停掉。
   it('提示 CMD 服务随面板存活', async () => {
-    setApi(fakeApi([row()]) as never, location);
+    setApi(fakeApi([row()]) as never);
     const w = mount(ServicesPanel, { props: { wsClient: fakeWs() as never } });
     await flushPromises();
     expect(w.find('.hintbar').text()).toContain('随面板存活');

@@ -16,7 +16,7 @@ async function visit(path: string) {
       headers: { 'Content-Type': 'application/json' },
     }),
   ) as unknown as typeof globalThis.fetch;
-  setApi(createApi({ fetch: fetchMock, location }), location);
+  setApi(createApi({ fetch: fetchMock }));
 
   const pinia = createPinia();
   setActivePinia(pinia);

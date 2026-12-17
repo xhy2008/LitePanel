@@ -5,13 +5,12 @@
 
 # 监听地址（设计 D7）："tailscale" = 自动探测 tailscale IPv4，探测不到
 # 回落 127.0.0.1（回落时 journalctl 里会有一行提示）。
-# 改成 0.0.0.0 是扩大暴露面：面板会强制要求已设密码 + 启用 TLS，
-# 否则拒绝启动（原因见 journalctl -u litepanel）。
+# 改成 0.0.0.0 是扩大暴露面：面板会强制要求启用 TLS，
+# 否则拒绝启动（原因见 journalctl -u litepanel）。接口不鉴权，只在内网用。
 listen = "tailscale"
 port = 9530
 
-# SQLite 数据库位置。首次启动生成的一次性初始密码只打一次
-# journalctl -u litepanel；密码本身存这里，改密码后以库为准。
+# SQLite 数据库位置（设置、服务、任务历史都存这里）。
 db_path = "/var/lib/litepanel/litepanel.db"
 
 [tls]

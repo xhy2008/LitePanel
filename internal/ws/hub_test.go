@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -24,7 +23,7 @@ type hubFixture struct {
 	}
 }
 
-func newHubFixture(t *testing.T, authOK bool) *hubFixture {
+func newHubFixture(t *testing.T) *hubFixture {
 	t.Helper()
 	h := NewHub()
 	f := &hubFixture{t: t, hub: h}
@@ -34,7 +33,7 @@ func newHubFixture(t *testing.T, authOK bool) *hubFixture {
 		f.count.delta = append(f.count.delta, n)
 		f.count.Unlock()
 	})
-	f.srv = httptest.NewServer(h.Handler(func(*http.Request) bool { return authOK }))
+	f.srv = httptest.NewServer(h.Handler())
 	t.Cleanup(f.srv.Close)
 	return f
 }
@@ -80,16 +79,7 @@ func readJSON(t *testing.T, c *websocket.Conn, timeout time.Duration) string {
 // ---------- 测试 ----------
 
 // 未认证的握手必须被拒绝。
-func TestUnauthenticatedHandshakeRejected(t *testing.T) {
-	f := newHubFixture(t, false)
-	_, resp, err := websocket.DefaultDialer.Dial(f.url(), nil)
-	if err == nil {
-		t.Fatal("未认证拨号应失败")
-	}
-	if resp == nil || resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("应返回 401, got %+v", resp)
-	}
-}
+
 
 // 客户端心跳要能拿到回音。
 //
@@ -97,24 +87,10 @@ func TestUnauthenticatedHandshakeRejected(t *testing.T) {
 // 必须收到一条普通文本帧（不是协议级 pong —— 浏览器的 onmessage 根本
 // 看不见控制帧）。回帧一旦变成 websocket.PongMessage，前端看门狗会在
 // 连接完全正常的情况下每 45 秒重连一次，而那看起来像"面板老是闪一下"。
-func TestPingGetsPong(t *testing.T) {
-	f := newHubFixture(t, true)
-	c := f.dial()
-	if err := c.WriteMessage(websocket.TextMessage, []byte(`{"t":"ping"}`)); err != nil {
-		t.Fatal(err)
-	}
-	msg := readJSON(t, c, 2*time.Second)
-	if !strings.Contains(msg, `"t":"pong"`) {
-		t.Fatalf("ping 应回一条 pong 文本帧, got %s", msg)
-	}
-	// ping 不是订阅：不能顺手把客户端塞进任何频道。
-	if n := f.hub.SubscriberCount("metrics") + f.hub.SubscriberCount("services"); n != 0 {
-		t.Fatalf("ping 不该产生订阅, got %d", n)
-	}
-}
+
 
 func TestSubscribeReceivesBroadcast(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	c := f.dial()
 	if err := c.WriteMessage(websocket.TextMessage, subFrame("services")); err != nil {
 		t.Fatal(err)
@@ -133,7 +109,7 @@ func TestSubscribeReceivesBroadcast(t *testing.T) {
 }
 
 func TestUnsubscribeStopsFrames(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	c := f.dial()
 	_ = c.WriteMessage(websocket.TextMessage, subFrame("services"))
 	waitFor(t, func() bool { return f.hub.SubscriberCount("services") == 1 })
@@ -153,7 +129,7 @@ func TestUnsubscribeStopsFrames(t *testing.T) {
 
 // D6 的落点：metrics 频道的订阅计数必须 0→1→0 精确回调。
 func TestMetricsSubscriberCountDrivesCollector(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	if got := f.countNow(); got != 0 {
 		t.Fatalf("初始计数应为 0, got %d", got)
 	}
@@ -178,7 +154,7 @@ func TestMetricsSubscriberCountDrivesCollector(t *testing.T) {
 
 // 异常断开（直接关 TCP、不发 unsub）也必须回收计数，这是最容易泄漏的地方。
 func TestAbnormalDisconnectDecrementsCount(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 
 	// 用不受 t.Cleanup 管理的连接，以便暴力关闭底层 TCP。
 	c, _, err := websocket.DefaultDialer.Dial(f.url(), nil)
@@ -201,7 +177,7 @@ func TestAbnormalDisconnectDecrementsCount(t *testing.T) {
 // 不被读取的连接都会被丢弃踢出（这是设计行为），那种断言只会
 // 跟着调度快慢随机失败。真正要守的是：慢客户端被踢、hub 仍可用。
 func TestSlowClientDoesNotBlockHub(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	slow := f.dial()
 	_ = slow.WriteMessage(websocket.TextMessage, subFrame("metrics"))
 	waitFor(t, func() bool { return f.hub.SubscriberCount("metrics") == 1 })
@@ -242,7 +218,7 @@ func TestSlowClientDoesNotBlockHub(t *testing.T) {
 
 // 未知频道与非法帧应回 err 帧而不是打断连接。
 func TestBadFrameDoesNotKillConnection(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	c := f.dial()
 	_ = c.WriteMessage(websocket.TextMessage, []byte(`not json`))
 	msg := readJSON(t, c, 2*time.Second)
@@ -283,7 +259,7 @@ func TestBinaryFrameRejectsTruncated(t *testing.T) {
 
 // 心跳：客户端 ping 要回 pong，服务端不能因客户端活着而踢它。
 func TestClientPingKeepsConnectionAlive(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	c := f.dial()
 	if err := c.WriteMessage(websocket.PingMessage, []byte("hb")); err != nil {
 		t.Fatal(err)
@@ -295,7 +271,7 @@ func TestClientPingKeepsConnectionAlive(t *testing.T) {
 
 // 同一客户端重复订阅同一频道不应重复计数。
 func TestDoubleSubscribeIsIdempotent(t *testing.T) {
-	f := newHubFixture(t, true)
+	f := newHubFixture(t)
 	c := f.dial()
 	_ = c.WriteMessage(websocket.TextMessage, subFrame("metrics"))
 	waitFor(t, func() bool { return f.countNow() == 1 })

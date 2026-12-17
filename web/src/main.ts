@@ -12,18 +12,7 @@ import { mountApp } from './boot';
 function bootstrap() {
   const app = createApp(App);
   app.use(pinia);
-  // 先注入 api，再装路由：守卫在首次导航时就要用它拉 /api/me。
-  setApi(makeApi(), {
-    get pathname() {
-      return window.location.pathname;
-    },
-    get search() {
-      return window.location.search;
-    },
-    assign(path: string) {
-      window.location.assign(path);
-    },
-  });
+  setApi(makeApi());
   app.use(makeRouter());
   app.mount('#app');
   // 告知内联看门狗：启动真正走完了，不要再报挂起。

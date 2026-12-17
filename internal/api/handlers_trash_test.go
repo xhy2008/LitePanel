@@ -242,25 +242,7 @@ func TestDeleteEndpointOneMissingRejectsAll(t *testing.T) {
 // 走队列之后这条更该测：缺头时**连任务都不该建出来**。只看"文件还在原地"
 // 已经不够了 —— 受理阶段本来就不动文件，任何实现都能过。所以要同时验
 // 队列是空的：跨站请求连"排一个删除"都做不到。
-func TestDeleteEndpointNeedsCSRF(t *testing.T) {
-	h := setUpTrash(t)
-	p := h.mk(t, "a.txt", "x")
-	res := h.do("POST", "/api/fs/delete", true, "", `{"paths":[`+jq(p)+`]}`, "")
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Errorf("缺 CSRF 头该 403, got %d", res.StatusCode)
-	}
-	if _, err := os.Lstat(p); err != nil {
-		t.Error("缺 CSRF 头不该真的删除")
-	}
-	jobs, err := h.svc.ListJobs(context.Background(), filemgr.JobFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(jobs) != 0 {
-		t.Errorf("缺 CSRF 头连任务都不该建出来, got %d 条", len(jobs))
-	}
-}
+
 
 // permanent=true 永久删除，不进回收站（盘根不可写时这是唯一出路）。
 func TestDeleteEndpointPermanent(t *testing.T) {

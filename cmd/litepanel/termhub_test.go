@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -34,7 +33,7 @@ func TestTermHubDeliversToExactSubscriber(t *testing.T) {
 		mu.Unlock()
 	})
 
-	srv := httptest.NewServer(h.Handler(func(*http.Request) bool { return true }))
+	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
 	dial := func() *websocket.Conn {
 		t.Helper()

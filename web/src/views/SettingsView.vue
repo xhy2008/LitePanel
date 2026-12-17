@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { useSettingsStore } from '../stores/settings';
 import { GROUP_LABELS } from '../api/settings';
 import type { SettingItem } from '../api/settings';
-import Sheet from '../components/services/Sheet.vue';
 
 // 设置页（M7-T6）。后端的每一项都带渲染所需的元数据（kind/min/max/enum/
 // required/restart_required），视图只按元数据出控件，**不许**在这里再抄一份
 // 键名或范围表 —— 那是"只存不读"以外的第二类漂移：后端收紧了范围，前端还
 // 渲染着旧的，用户填得进去而后端拒收，错误只在按下保存之后才出现。
 const store = useSettingsStore();
-const router = useRouter();
 
 onMounted(() => {
   if (!store.loaded) void store.load();
@@ -37,13 +34,6 @@ function discard() {
   store.dirty = {};
 }
 
-// ---- 撤销全部会话（危险操作，二次确认）----
-const confirmOpen = ref(false);
-async function doRevokeAll() {
-  confirmOpen.value = false;
-  const ok = await store.revokeAllSessions();
-  if (ok) void router.push({ name: 'login' });
-}
 </script>
 
 <template>
@@ -129,17 +119,6 @@ async function doRevokeAll() {
         </div>
       </section>
 
-      <!-- 危险操作区 -->
-      <section class="st-group danger">
-        <h2>危险操作</h2>
-        <div class="st-item">
-          <div class="st-lab"><label>注销所有登录会话</label></div>
-          <div class="st-ctl">
-            <button class="st-btn danger" @click="confirmOpen = true">注销全部</button>
-          </div>
-          <p class="st-hint">包括你当前这台设备，需要重新登录。</p>
-        </div>
-      </section>
     </template>
 
     <!-- 保存条：改动数写出来，用户要知道按下去会提交几项。 -->
@@ -153,13 +132,6 @@ async function doRevokeAll() {
       </div>
     </div>
 
-    <Sheet v-if="confirmOpen" title="注销所有登录会话？" @close="confirmOpen = false">
-      <p>所有设备（包括你现在这台）都会退出登录，需要重新输入密码。</p>
-      <template #footer>
-        <button class="st-btn" @click="confirmOpen = false">取消</button>
-        <button class="st-btn danger" @click="doRevokeAll">确认注销</button>
-      </template>
-    </Sheet>
   </div>
 </template>
 

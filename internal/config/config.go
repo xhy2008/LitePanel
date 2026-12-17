@@ -69,8 +69,6 @@ type Config struct {
 	// 空串 = 不预填，aria2 用它自己的 --dir。
 	Aria2DownloadDir string `toml:"aria2_download_dir"`
 
-	// PasswordSet 由主程序在打开 DB 后回填：DB 中是否已存在密码。
-	PasswordSet bool `toml:"-"`
 }
 
 // Defaults 返回设计 4.2 节约定的默认值。
@@ -125,15 +123,13 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Validate 实施设计 4.1 的安全门禁：扩大暴露面必须同时有密码与 TLS。
+// Validate 管住启动期的硬错误。面板不鉴权（只在内网用），监听 0.0.0.0 时
+// 仍要求 TLS：明文把整块内网（还有将来可能过境的网络）暴露成可改的。
 func (c Config) Validate() error {
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("端口 %d 非法，应在 1–65535", c.Port)
 	}
 	if c.Listen == "0.0.0.0" || c.Listen == "::" || c.Listen == "*" {
-		if !c.PasswordSet {
-			return errors.New("监听 0.0.0.0 前必须先在设置中设置密码（或改回 tailscale/127.0.0.1）")
-		}
 		if !c.TLS.Enabled {
 			return errors.New("监听 0.0.0.0 必须同时启用 TLS")
 		}

@@ -31,7 +31,6 @@ import (
 	"testing"
 	"time"
 
-	"litepanel/internal/api"
 	"litepanel/internal/config"
 	"litepanel/internal/store"
 	"litepanel/internal/ws"
@@ -251,20 +250,16 @@ func TestWiringDownloadsUsesConfiguredURL(t *testing.T) {
 	defer w.Stop()
 
 	const pwd = "dlwire-pass-1234"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
-	resp := getJSON(t, srv, "/api/dl/health", token)
+	resp := getJSON(t, srv, "/api/dl/health")
 	if resp["ok"] != true {
 		t.Fatalf("健康检查没连上配置里的地址（接错 URL 的表现）: %v", resp)
 	}
 
 	// 从 HTTP 端点提交一个下载（走完整的 handler→service→RPC 链）。
 	body := map[string]any{"uris": []string{"https://example.com/a.bin"}, "split": 4}
-	created := postJSON(t, srv, "/api/dl/tasks", token, body)
+	created := postJSON(t, srv, "/api/dl/tasks", body)
 	if created["gid"] == nil || created["gid"] == "" {
 		t.Fatalf("提交没回 gid: %v", created)
 	}
@@ -273,7 +268,7 @@ func TestWiringDownloadsUsesConfiguredURL(t *testing.T) {
 	}
 
 	// 列表端点要能看到它 —— 这一句证明读路径用的是同一个地址。
-	list := getJSON(t, srv, "/api/dl/tasks", token)
+	list := getJSON(t, srv, "/api/dl/tasks")
 	items, _ := list["tasks"].([]any)
 	if len(items) != 1 {
 		t.Fatalf("列表应 1 条, got %v", list["tasks"])
@@ -302,14 +297,10 @@ func TestWiringDownloadEventReachesWSAndDB(t *testing.T) {
 	w := startDownloads(deps.Downloads)
 
 	const pwd = "dlwire2-pass-1234"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
 	// 订阅 downloads 频道（必须在提交之前，否则收不到事件）。
-	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", token)
+	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws")
 	defer c.Close()
 	if err := c.WriteMessage(websocket.TextMessage, []byte(`{"ch":"downloads","t":"sub"}`)); err != nil {
 		t.Fatal(err)
@@ -317,7 +308,7 @@ func TestWiringDownloadEventReachesWSAndDB(t *testing.T) {
 	waitFor(t, func() bool { return hub.SubscriberCount("downloads") == 1 }, "订阅 downloads 未生效")
 
 	body := map[string]any{"uris": []string{"https://example.com/b.bin"}}
-	created := postJSON(t, srv, "/api/dl/tasks", token, body)
+	created := postJSON(t, srv, "/api/dl/tasks", body)
 	gid, _ := created["gid"].(string)
 	if gid == "" {
 		t.Fatal("提交没回 gid")
@@ -403,20 +394,16 @@ func TestWiringDownloadsSafeWhenAria2Down(t *testing.T) {
 	defer w.Stop()
 
 	const pwd = "dlwire3-pass-1234"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
 	// 数据类端点要 503（不是 200 + 空列表，也不是 500）。
-	res := rawGet(t, srv, "/api/dl/tasks", token)
+	res := rawGet(t, srv, "/api/dl/tasks")
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("aria2 不可达应 503, got %d", res.StatusCode)
 	}
 	// health 仍 200（aria2 的状态是数据不是错误）。
-	hres := rawGet(t, srv, "/api/dl/health", token)
+	hres := rawGet(t, srv, "/api/dl/health")
 	defer hres.Body.Close()
 	if hres.StatusCode != http.StatusOK {
 		t.Errorf("health 应恒 200, got %d", hres.StatusCode)
@@ -480,13 +467,12 @@ func openTestDBAt(t *testing.T, path string) *store.DB {
 }
 
 // rawGet 带会话 cookie 发一个 GET，返回原始响应（要断状态码的场合）。
-func rawGet(t *testing.T, srv *httptest.Server, path, token string) *http.Response {
+func rawGet(t *testing.T, srv *httptest.Server, path string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -494,9 +480,9 @@ func rawGet(t *testing.T, srv *httptest.Server, path, token string) *http.Respon
 	return resp
 }
 
-func getJSON(t *testing.T, srv *httptest.Server, path, token string) map[string]any {
+func getJSON(t *testing.T, srv *httptest.Server, path string) map[string]any {
 	t.Helper()
-	resp := rawGet(t, srv, path, token)
+	resp := rawGet(t, srv, path)
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET %s 应 200, got %d", path, resp.StatusCode)
@@ -508,9 +494,8 @@ func getJSON(t *testing.T, srv *httptest.Server, path, token string) map[string]
 	return out
 }
 
-// postJSON 带会话 cookie 与 CSRF 头发 POST（缺后者会被 403，装配测试就会
-// 全体红在一个与装配无关的地方）。
-func postJSON(t *testing.T, srv *httptest.Server, path, token string, body any) map[string]any {
+// postJSON 发一个 JSON POST。
+func postJSON(t *testing.T, srv *httptest.Server, path string, body any) map[string]any {
 	t.Helper()
 	b, _ := json.Marshal(body)
 	req, err := http.NewRequest(http.MethodPost, srv.URL+path, strings.NewReader(string(b)))
@@ -518,8 +503,6 @@ func postJSON(t *testing.T, srv *httptest.Server, path, token string, body any) 
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Requested-With", "litepanel")
-	req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -557,13 +540,9 @@ func TestWiringDownloadsBadURLNoPanic(t *testing.T) {
 	defer w.Stop()
 
 	const pwd = "dlbad-pass-1234"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
-	res := rawGet(t, srv, "/api/dl/tasks", token)
+	res := rawGet(t, srv, "/api/dl/tasks")
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("地址非法应 503, got %d", res.StatusCode)

@@ -34,7 +34,7 @@ function fakeApi(over: Record<string, any> = {}) {
 
 function boot(over: Record<string, any> = {}) {
   const api = fakeApi(over);
-  setApi(api, { pathname: '/term', search: '', assign: vi.fn() });
+  setApi(api);
   setActivePinia(createPinia());
   return { store: useTerminalStore(), api };
 }

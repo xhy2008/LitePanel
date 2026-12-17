@@ -27,29 +27,9 @@ func (s *stubMetrics) OnDemand() (*metrics.Snapshot, error) {
 	return &cp, nil
 }
 
-// newMetricsEnv 走完整真实流程：初始密码 → 登录 → 改密 → 重新登录。
-//
-// 必须真的把「强制改密」状态摘掉：新库的 must_change_password=1 会让
-// 本接口被中间件挡成 403，那样每个用例都得各自处理改密，测试意图就被埋掉了。
-// 走真实的登录/改密/再登录，而不是直接写 DB 标志位 —— 这条链路一旦变化
-// 这里立刻红。测试桩与真实装配漂移正是 M1 冻结事故的成因。
 func newMetricsEnv(t *testing.T, src api.MetricsSource) *pwEnv {
 	t.Helper()
-	const initial = "initial-pass-123"
-	const newer = "changed-pass-456"
-	e := newPWEnvWith(t, initial, func(d *api.AuthDeps) { d.Metrics = src })
-	e.login(initial)
-	if code, body := e.do("POST", "/api/password",
-		`{"old":"`+initial+`","new":"`+newer+`"}`); code != http.StatusOK {
-		t.Fatalf("改密失败: %d %+v", code, body)
-	}
-	// 改密会吊销全部会话（设计 M7-T5），必须重新登录才能继续用这个 client。
-	e.login(newer)
-	if code, body := e.do("GET", "/api/me", ""); code != http.StatusOK ||
-		body["must_change_password"] != false {
-		t.Fatalf("前置状态不对: %d %+v", code, body)
-	}
-	return e
+	return newPWEnvWith(t, func(d *api.AuthDeps) { d.Metrics = src })
 }
 
 func snapshot(t *testing.T, e *pwEnv) (int, map[string]any) {
@@ -102,18 +82,12 @@ func TestSnapshotDelegatesEveryRequest(t *testing.T) {
 	}
 }
 
-// 性能监控快照公开：登录页也要画仪表（设计偏离，用户明确要求）。
-// 磁盘容量/挂载点/核数在本产品定位里是「服务面板」对外可见信息，
-// 不算敏感；同时它让登录页不死循环 —— 未登录时 attachMetrics 拉
-// snapshot 不再 401 → 不再 location.assign('/login') 刷屏。
-func TestSnapshotPublicNoAuth(t *testing.T) {
+func TestSnapshotAccessible(t *testing.T) {
 	src := memSrc()
-	e := newPWEnvWith(t, "initial-pass-123", func(d *api.AuthDeps) { d.Metrics = src })
-
-	// 完全不登录，直接拉快照：必须 200 且能读到数据。
+	e := newPWEnvWith(t, func(d *api.AuthDeps) { d.Metrics = src })
 	code, body := e.do("GET", "/api/metrics/snapshot", "")
 	if code != http.StatusOK {
-		t.Fatalf("未登录应可访问 200, got %d", code)
+		t.Fatalf("应可访问 200, got %d", code)
 	}
 	if src.samples != 1 {
 		t.Errorf("应委托采集器, got %d 次", src.samples)

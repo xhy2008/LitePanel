@@ -41,7 +41,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   resetApi();
   f = fakeApi();
-  setApi(f.api as never, location);
+  setApi(f.api as never);
 });
 
 // 弹窗必须挂上共用的 .dlg 作用域：样式是全局的（styles/dialog.css），
@@ -142,7 +142,7 @@ it('后端报错时显示原因，不静默关掉抽屉', async () => {
   f.api.post = vi.fn(async () => {
     throw new Error('名称已存在');
   }) as never;
-  setApi(f.api as never, location);
+  setApi(f.api as never);
   const w = mount(AddCommandDialog);
   await w.find('[name=name]').setValue('重复的');
   await w.find('[name=command]').setValue('ls');

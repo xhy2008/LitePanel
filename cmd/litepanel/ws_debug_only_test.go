@@ -31,9 +31,6 @@ import (
 func TestWebSocketWorksWithDebugAccessLog(t *testing.T) {
 	db := openTestDB(t)
 	const pwd = "debug-ws-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	hub := ws.NewHub()
 	var log bytes.Buffer
 	// 接上采集器：没有订阅者驱动的广播时，“读不到帧”无法区分
@@ -44,10 +41,9 @@ func TestWebSocketWorksWithDebugAccessLog(t *testing.T) {
 	deps := buildDeps(db, config.Config{}, hub, true, &log)
 	deps.Metrics = col
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
 	// 握手必须成功（dialWS 内部会 fatal）。
-	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", token)
+	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws")
 	defer c.Close()
 
 	if err := c.WriteMessage(websocket.TextMessage,

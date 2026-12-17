@@ -30,8 +30,7 @@ function mk(items: TrashItem[]) {
   });
   const del = vi.fn(async (_url: string) => ({}));
   resetApi();
-  setApi({ get, post, del, patch: vi.fn(), put: vi.fn() } as never,
-    { pathname: '/files', search: '', assign: () => {} }, vi.fn() as never);
+  setApi({ get, post, del, patch: vi.fn(), put: vi.fn() } as never, vi.fn() as never);
   const w = mount(TrashPanel, { global: { stubs: { AppIcon: true } } });
   return { w, get, post, del };
 }

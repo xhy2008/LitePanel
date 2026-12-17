@@ -21,7 +21,7 @@ func TestDebugRequestLog(t *testing.T) {
 	srv := httptest.NewServer(newDebugRouter(t, &log, true))
 	defer srv.Close()
 
-	req, _ := http.NewRequest("GET", srv.URL+"/api/me", nil)
+	req, _ := http.NewRequest("GET", srv.URL+"/api/ping", nil)
 	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux) Chrome/140.0")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -30,7 +30,7 @@ func TestDebugRequestLog(t *testing.T) {
 	resp.Body.Close()
 
 	out := log.String()
-	for _, want := range []string{"GET", "/api/me", "200", "Chrome/140.0"} {
+	for _, want := range []string{"GET", "/api/ping", "200", "Chrome/140.0"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("日志应含 %q, 实际:\n%s", want, out)
 		}
@@ -43,7 +43,7 @@ func TestNoRequestLogByDefault(t *testing.T) {
 	srv := httptest.NewServer(newDebugRouter(t, &log, false))
 	defer srv.Close()
 
-	resp, err := http.Get(srv.URL + "/api/me")
+	resp, err := http.Get(srv.URL + "/api/ping")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestFastRequestNotFlaggedSlow(t *testing.T) {
 	srv := httptest.NewServer(newDebugRouter(t, &log, true))
 	defer srv.Close()
 
-	resp, err := http.Get(srv.URL + "/api/me")
+	resp, err := http.Get(srv.URL + "/api/ping")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestRequestStartIsLoggedBeforeHandlerRuns(t *testing.T) {
 	srv := httptest.NewServer(newDebugRouter(t, &log, true))
 	defer srv.Close()
 
-	resp, err := http.Get(srv.URL + "/api/me")
+	resp, err := http.Get(srv.URL + "/api/ping")
 	if err != nil {
 		t.Fatal(err)
 	}

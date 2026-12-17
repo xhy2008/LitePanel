@@ -63,7 +63,7 @@ function boot(o: Opts = {}) {
     patch: vi.fn(async () => ({})),
     put: vi.fn(async () => ({})),
   };
-  setApi(api as never, { pathname: '/', search: '', assign() {} } as never);
+  setApi(api as never);
   return { api, posts, dels, taskFetches: () => getTasks };
 }
 

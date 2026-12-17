@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"litepanel/internal/auth"
 	"litepanel/internal/download"
 	"litepanel/internal/filemgr"
 	"litepanel/internal/metrics"
@@ -100,8 +99,6 @@ func newWiringEnv(t *testing.T) *wiringEnv {
 	env.store = settings.NewStore(db, cfgDefault, nil)
 	env.targets = settingsTargets{
 		Collector:  metrics.NewCollector(nil, nil, time.Second),
-		Sessions:   auth.NewSessionStore(db, nil, 30*24*time.Hour),
-		Limiter:    auth.NewLoginLimiter(nil, 5, 10*time.Minute),
 		Files:      files,
 		Supervisor: service.NewSupervisor(db),
 		Download:   dl,
@@ -148,15 +145,6 @@ func hotCases() []hotCase {
 		{settings.MetricIntervalSec, "5",
 			func(e *wiringEnv) (any, bool) { return e.targets.Collector.Interval(), true },
 			5 * time.Second},
-		{settings.SessionTTLDays, "2",
-			func(e *wiringEnv) (any, bool) { return e.targets.Sessions.TTL(), true },
-			48 * time.Hour},
-		{settings.LoginMaxFails, "9",
-			func(e *wiringEnv) (any, bool) { f, _ := e.targets.Limiter.Policy(); return f, true },
-			9},
-		{settings.LoginWindowMin, "30",
-			func(e *wiringEnv) (any, bool) { _, w := e.targets.Limiter.Policy(); return w, true },
-			30 * time.Minute},
 		{settings.TrashDirName, ".bin",
 			func(e *wiringEnv) (any, bool) { n, _ := e.targets.Files.TrashPolicy(); return n, true },
 			".bin"},
@@ -258,9 +246,6 @@ func TestEverySettingIsWired(t *testing.T) {
 	// applier 会推到的键（与 settings_wiring.go 函数体一一对应）。
 	handled := map[settings.Key]bool{
 		settings.MetricIntervalSec:  true,
-		settings.SessionTTLDays:     true,
-		settings.LoginMaxFails:      true,
-		settings.LoginWindowMin:     true,
 		settings.TrashDirName:       true,
 		settings.TrashRetainDays:    true,
 		settings.JobConcurrencyFile: true,

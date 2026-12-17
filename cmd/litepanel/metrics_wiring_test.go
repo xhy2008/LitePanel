@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"litepanel/internal/api"
 	"litepanel/internal/config"
 	"litepanel/internal/metrics"
 	"litepanel/internal/ws"
@@ -26,9 +24,6 @@ import (
 func TestHubSubscriptionDrivesCollector(t *testing.T) {
 	db := openTestDB(t)
 	const pwd = "wiring-test-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	hub := ws.NewHub()
 	src := &probeSource{}
 	// 用生产的装配函数：测试里绝不出 OnCount，否则生产漏接也测不出来。
@@ -39,7 +34,6 @@ func TestHubSubscriptionDrivesCollector(t *testing.T) {
 	deps.Metrics = col
 
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws"
 
 	// 未订阅：一次采样都不该发生。
@@ -48,7 +42,7 @@ func TestHubSubscriptionDrivesCollector(t *testing.T) {
 		t.Fatalf("无 WS 订阅时采集了 %d 次（hub 与采集器没接上，或 D6 失效）", n)
 	}
 
-	c := dialWS(t, wsURL, token)
+	c := dialWS(t, wsURL)
 	if err := c.WriteMessage(websocket.TextMessage,
 		[]byte(`{"ch":"`+metrics.ChannelMetrics+`","t":"sub"}`)); err != nil {
 		t.Fatal(err)
@@ -94,9 +88,6 @@ func TestHubSubscriptionDrivesCollector(t *testing.T) {
 func TestSingleCollectorSharedByHTTPAndWS(t *testing.T) {
 	db := openTestDB(t)
 	const pwd = "shared-test-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	hub := ws.NewHub()
 	src := &probeSource{}
 	col := wireMetrics(hub, src, 10*time.Second)
@@ -107,9 +98,7 @@ func TestSingleCollectorSharedByHTTPAndWS(t *testing.T) {
 	srv := newTestServer(t, deps)
 
 	// HTTP 路径走一次按需采样。
-	token := loginForToken(t, srv, pwd)
 	req := httptest.NewRequest(http.MethodGet, "/api/metrics/snapshot", nil)
-	req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 	rec := httptest.NewRecorder()
 	srv.Config.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -121,7 +110,7 @@ func TestSingleCollectorSharedByHTTPAndWS(t *testing.T) {
 	}
 
 	// WS 路径用的必须是同一个实例：订阅后计数从同一处增长。
-	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", token)
+	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws")
 	defer c.Close()
 	if err := c.WriteMessage(websocket.TextMessage,
 		[]byte(`{"ch":"`+metrics.ChannelMetrics+`","t":"sub"}`)); err != nil {
@@ -140,15 +129,9 @@ func TestSingleCollectorSharedByHTTPAndWS(t *testing.T) {
 func TestSnapshotIs501WithoutCollector(t *testing.T) {
 	db := openTestDB(t)
 	const pwd = "no501-test-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	deps := buildDeps(db, config.Config{}, ws.NewHub(), false, nil)
 	srv := newTestServer(t, deps)
-
-	token := loginForToken(t, srv, pwd)
 	req := httptest.NewRequest(http.MethodGet, "/api/metrics/snapshot", nil)
-	req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 	rec := httptest.NewRecorder()
 	srv.Config.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotImplemented {
@@ -167,42 +150,9 @@ func (p *probeSource) Sample() (metrics.Snapshot, bool, error) {
 
 // probeSource 不实现 Reset：Collector 用可选接口，缺它也要能工作。
 
-// loginForToken 走真实登录拿会话 cookie 值。
-// 用真实登录而不是直接 SessionStore.Issue：登录会写 cookie，
-// 那条链路（密码 → 会话 → cookie 名）一旦变化，这里立刻红。
-func loginForToken(t *testing.T, srv *httptest.Server, pwd string) string {
+func dialWS(t *testing.T, url string) *websocket.Conn {
 	t.Helper()
-	body := `{"password":"` + pwd + `"}`
-	req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/login", strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("X-Requested-With", "litepanel")
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := srv.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		var m map[string]any
-		_ = json.NewDecoder(resp.Body).Decode(&m)
-		t.Fatalf("登录失败: %d %+v", resp.StatusCode, m)
-	}
-	for _, ck := range resp.Cookies() {
-		if ck.Name == api.SessionCookieName && ck.Value != "" {
-			return ck.Value
-		}
-	}
-	t.Fatal("登录响应里没有会话 cookie")
-	return ""
-}
-
-func dialWS(t *testing.T, url, token string) *websocket.Conn {
-	t.Helper()
-	c, resp, err := websocket.DefaultDialer.Dial(url, http.Header{
-		"Cookie": {api.SessionCookieName + "=" + token},
-	})
+	c, resp, err := websocket.DefaultDialer.Dial(url, nil)
 	if err != nil {
 		t.Fatalf("WS 握手失败: %v (%v)", err, resp)
 	}
@@ -236,15 +186,11 @@ func TestWireMetricsConnectsHubToCollector(t *testing.T) {
 	// 用真实 WS 连接产生订阅计数，而不是手写回调。
 	db := openTestDB(t)
 	const pwd = "wire-test-pass-1"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	deps := buildDeps(db, config.Config{}, hub, false, nil)
 	deps.Metrics = col
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
-	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", token)
+	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws")
 	if err := c.WriteMessage(websocket.TextMessage,
 		[]byte(`{"ch":"`+metrics.ChannelMetrics+`","t":"sub"}`)); err != nil {
 		t.Fatal(err)

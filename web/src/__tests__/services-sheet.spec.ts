@@ -34,7 +34,7 @@ beforeEach(() => {
 describe('LogSheet', () => {
   it('打开即拉日志并渲染', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(LogSheet, { props: { id: 7, name: 'frpc' } });
     await flushPromises();
     expect(api.get).toHaveBeenCalledWith('/api/services/7/log?tail=500');
@@ -46,7 +46,7 @@ describe('LogSheet', () => {
   // D19：日志只在内存环形缓冲里。这句话必须写在界面上 —— 否则用户以为
   // 这里能翻历史，翻不到时反而怀疑面板坏了。
   it('明示"内存缓存 · 不持久化"与行数上限', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(LogSheet, { props: { id: 1, name: 'x' } });
     await flushPromises();
     expect(w.text()).toContain('不持久化');
@@ -56,7 +56,7 @@ describe('LogSheet', () => {
   // WS 追加必须受上限约束：无界数组能让跑一天的服务把浏览器标签页吃爆，
   // 而后端本来就只留 500 行，多留的都是自欺欺人。
   it('append 超上限后丢掉最旧的行', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(LogSheet, { props: { id: 1, name: 'x', limit: 3 } });
     await flushPromises();
     (w.vm as unknown as { append: (l: string[]) => void }).append(['c', 'd']);
@@ -69,7 +69,7 @@ describe('LogSheet', () => {
 
   it('清空调 DELETE 并清屏', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(LogSheet, { props: { id: 4, name: 'x' } });
     await flushPromises();
     await w.find('.btn-clear').trigger('click');
@@ -79,7 +79,7 @@ describe('LogSheet', () => {
   });
 
   it('关闭按钮发 close', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(LogSheet, { props: { id: 1, name: 'x' } });
     await flushPromises();
     await w.find('.shx').trigger('click');
@@ -89,14 +89,14 @@ describe('LogSheet', () => {
   // 计划要求 PC 居中弹窗、手机底部上滑 sheet。只做一种的话，
   // 电脑上会拖着一条从屏幕底边伸上来的巨型抽屉，鼠标够不着顶部。
   it('centered 时换成居中弹窗形态', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(LogSheet, { props: { id: 1, name: 'x', centered: true } });
     await flushPromises();
     expect(w.find('.sh').classes()).toContain('centered');
   });
 
   it('默认仍是底部抽屉', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(LogSheet, { props: { id: 1, name: 'x' } });
     await flushPromises();
     expect(w.find('.sh').classes()).not.toContain('centered');
@@ -112,7 +112,7 @@ describe('ServiceForm', () => {
   // 表单样式已抽到全局 styles/dialog.css，靠 .dlg 作用域挂上；
   // 少了它，两个对话框的控件长得不一样（曾经就是）。
   it('挂在共用的 .dlg 作用域下', () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(ServiceForm, { props: { initial: { ...base } } });
     expect(w.find('.dlg').exists()).toBe(true);
     expect(w.find('.dlg .inp[name=name]').exists()).toBe(true);
@@ -122,7 +122,7 @@ describe('ServiceForm', () => {
   // 才知道"名字没填"，而原因还被埋进一句 error 文案里。
   it('command 缺启动命令时不发请求', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServiceForm, { props: { initial: { ...base, name: 'x' } } });
     await w.find('form').trigger('submit');
     await flushPromises();
@@ -132,7 +132,7 @@ describe('ServiceForm', () => {
 
   it('systemd 缺单元时不发请求', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServiceForm, {
       props: { initial: { ...base, name: 'x', kind: 'systemd' as const } },
     });
@@ -144,7 +144,7 @@ describe('ServiceForm', () => {
 
   it('名字为空时不发请求', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServiceForm, { props: { initial: { ...base, start_cmd: 'ls' } } });
     await w.find('form').trigger('submit');
     await flushPromises();
@@ -155,7 +155,7 @@ describe('ServiceForm', () => {
   // 发驼峰会被直接 400。
   it('提交体是 snake_case', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const w = mount(ServiceForm, {
       props: { initial: { ...base, name: 'frpc', start_cmd: 'frpc -c f.toml', cwd: '/srv' } },
     });
@@ -172,7 +172,7 @@ describe('ServiceForm', () => {
 
   it('编辑态预填并走 PATCH', async () => {
     const api = fakeApi();
-    setApi(api as never, location);
+    setApi(api as never);
     const row: ServiceRow = {
       id: 3, name: 'aria2', kind: 'command', unit: '', start_cmd: 'aria2c',
       stop_cmd: '', cwd: '/d', autostart: true, sort: 0, created_at: 0,
@@ -190,7 +190,7 @@ describe('ServiceForm', () => {
   });
 
   it('切到 systemd 时字段跟着换', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(ServiceForm, { props: { initial: { ...base } } });
     expect(w.find('.inp[name="start_cmd"]').exists()).toBe(true);
     expect(w.find('input[name="unit"]').exists()).toBe(false);
@@ -200,7 +200,7 @@ describe('ServiceForm', () => {
   });
 
   it('centered 透传到壳上（PC 编辑也该是居中弹窗）', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(ServiceForm, {
       props: { initial: { name: '', kind: 'command', unit: '', start_cmd: '', stop_cmd: '', cwd: '', autostart: false, sort: 0 }, centered: true },
     });
@@ -208,7 +208,7 @@ describe('ServiceForm', () => {
   });
 
   it('取消发 close', async () => {
-    setApi(fakeApi() as never, location);
+    setApi(fakeApi() as never);
     const w = mount(ServiceForm, { props: { initial: { ...base } } });
     await w.find('.btn-cancel').trigger('click');
     expect(w.emitted('close')).toBeTruthy();

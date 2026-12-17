@@ -434,35 +434,7 @@ func TestJobsCancelNonNumericID(t *testing.T) {
 // 自动纳入现有那张跨端点的安全表（见 handlers_trash_test.go 的同名测试），
 // 这里只补"漏了会怎样"的说明：/fs/jobs 能发起删除，一个免 CSRF 的它等于
 // 任意站点一张图片就能让用户的面板删文件。
-func TestJobsEndpointsRequireCSRF(t *testing.T) {
-	h := setUpJobs(t)
-	body := `{"op":"delete","paths":["/x"]}`
-	// 改状态的两个方法必须吃 CSRF（GET 是安全方法，按设计不吃）。
-	// /fs/jobs 能发起删除 —— 一个免 CSRF 的它等于任意网页放一张图片就能
-	// 让用户的面板删他自己的文件。
-	for _, c := range []struct{ method, path string }{
-		{"POST", "/api/fs/jobs"},
-		{"DELETE", "/api/fs/jobs/1"},
-	} {
-		res := h.do(c.method, c.path, true, "", body, "")
-		res.Body.Close()
-		if res.StatusCode != http.StatusForbidden {
-			t.Errorf("%s %s 缺 CSRF 头该 403, got %d", c.method, c.path, res.StatusCode)
-		}
-	}
-	// 三个端点都要登录
-	for _, c := range []struct{ method, path string }{
-		{"POST", "/api/fs/jobs"},
-		{"GET", "/api/fs/jobs"},
-		{"DELETE", "/api/fs/jobs/1"},
-	} {
-		res := h.do(c.method, c.path, false, csrf, body, "")
-		res.Body.Close()
-		if res.StatusCode != http.StatusUnauthorized {
-			t.Errorf("%s %s 未登录该 401, got %d", c.method, c.path, res.StatusCode)
-		}
-	}
-}
+
 
 // ---------- 未装配 ----------
 
@@ -533,16 +505,4 @@ func TestJobsRetryStatusCodes(t *testing.T) {
 }
 
 // 重试端点也要 CSRF + 登录。
-func TestJobsRetryRequiresCSRF(t *testing.T) {
-	h := setUpJobs(t)
-	res := h.do("POST", "/api/fs/jobs/1/retry", true, "", "", "")
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Errorf("缺 CSRF 头该 403, got %d", res.StatusCode)
-	}
-	res2 := h.do("POST", "/api/fs/jobs/1/retry", false, csrf, "", "")
-	res2.Body.Close()
-	if res2.StatusCode != http.StatusUnauthorized {
-		t.Errorf("未登录该 401, got %d", res2.StatusCode)
-	}
-}
+

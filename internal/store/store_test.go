@@ -41,10 +41,10 @@ func TestOpenEnablesWAL(t *testing.T) {
 	}
 }
 
-// M1-T3 只建 settings 与 sessions 两张表，其余表随各自里程碑的迁移加入。
+// M1-T3 只建 settings 一张表，其余表随各自里程碑的迁移加入。
 func TestMigrateFromScratch(t *testing.T) {
 	db := openStore(t)
-	for _, tbl := range []string{"schema_version", "settings", "sessions"} {
+	for _, tbl := range []string{"schema_version", "settings"} {
 		if !hasTable(t, db.SqlDB(), tbl) {
 			t.Errorf("迁移后应存在表 %q", tbl)
 		}

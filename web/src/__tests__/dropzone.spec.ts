@@ -34,11 +34,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   resetApi();
   useFilesStore().dir = '/data';
-  setApi(
-    { get: vi.fn(), post: vi.fn(), del: vi.fn(), patch: vi.fn(), put: vi.fn() } as never,
-    { pathname: '/files', search: '', assign: () => {} },
-    vi.fn() as never,
-  );
+  setApi({ get: vi.fn(), post: vi.fn(), del: vi.fn(), patch: vi.fn(), put: vi.fn() } as never, vi.fn() as never);
 });
 
 afterEach(() => {

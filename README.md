@@ -32,15 +32,15 @@ sudo ./deploy/install.sh        # 也可 make install
 - `systemctl enable` 两个服务：面板与 aria2 都开机自启（aria2 由 systemd
   托管，面板只连它的 RPC，永远不负责拉起它）
 
-### 首次登录
+### 直接打开就能用（没有登录态）
 
-一次性初始密码**不落任何文件**，只打一次到 journald：
+接口**不鉴权**：面板只在内网用，任何能连上面板地址的客户端都能操作，
+不需要登录、没有 cookie / 会话/ 密码这类状态要维护。
 
-```bash
-journalctl -u litepanel -n 5      # 找到"一次性初始密码"那行
-```
-
-登录后立即改密（面板会强制引导）。密码之后以数据库为准。
+这个决定是有来由的：之前有密码与会话，手机 Chrome 关掉标签页几天之后
+回来，面板会出现"要连点两次才下载、上传按钮点了没反应"的怪毛病（浏览器
+手里的连接与登录态都已经死了，面板这边却在等一个不会再来的回音）。去掉
+登录态之后这一整类问题都不存在。
 
 ### 局域网 / 全接口访问
 
@@ -52,14 +52,9 @@ listen = "0.0.0.0"
 port = 9530
 ```
 
-**但 `0.0.0.0` 会触发安全门禁**（设计 4.1），面板要求同时满足，缺一拒绝
-启动：① 已设过密码；② 启用 TLS 且证书/私钥文件真实存在。`install.sh`
-会在启动服务前预检这三条并把修复命令打出来——**别忽略它**，直接跑
-下去只会让 systemd 反复重启、浏览器报"拒绝连接"。
-
-首台部署的正确顺序：先用默认 `listen = "tailscale"` 起面板、登录改密码，
-再回来配 TLS、把 listen 改 `0.0.0.0`。门禁的本意是防"运行中的面板
-不小心裸奔"，从没打算拦第一次开机。
+**但 `0.0.0.0` 会触发安全门禁**：必须启用 TLS 且证书/私钥文件真实存在，
+否则面板拒绝启动。`install.sh` 会在启动服务前预检并把修复命令打出来 ——
+**别忽略它**，直接跑下去只会让 systemd 反复重启、浏览器报"拒绝连接"。
 
 ### HTTPS
 
@@ -99,7 +94,7 @@ git pull && make web && make build && sudo ./deploy/install.sh
 
 ```bash
 systemctl is-enabled litepanel aria2     # 两个 enabled
-journalctl -u litepanel -n 5             # 首启密码 / 错误摘要都在这
+journalctl -u litepanel -n 5             # 启动失败摘要都在这
 ps -o user= -p "$(pgrep -x litepanel)"   # root
 curl -sk https://<地址>:9530/ -o /dev/null -w '%{http_code}\n'
 ```
@@ -107,7 +102,7 @@ curl -sk https://<地址>:9530/ -o /dev/null -w '%{http_code}\n'
 冒烟脚本（对着装好的实例跑）：
 
 ```bash
-make smoke PANEL_PASS=<改后的密码>          # 启动路径端到端
+make smoke                                  # 启动路径端到端（不需要口令）
 make smoke-restart                          # kill -9 后 tmux 会话存活（D5）
 ```
 
@@ -118,10 +113,9 @@ make smoke-restart                          # kill -9 后 tmux 会话存活（D5
 
 | 症状 | 真实原因 | 修法 |
 |---|---|---|
-| 浏览器"拒绝连接"，且只在 `listen=0.0.0.0` 时 | 不是防火墙！是面板被安全门禁拒之门外、根本没启动（缺密码或 TLS）。绑具体 IP 能通就是因为没触发门禁 | `journalctl -u litepanel`，多半是 TLS；按上面 HTTPS 节配证书 |
+| 浏览器"拒绝连接"，且只在 `listen=0.0.0.0` 时 | 不是防火墙！是面板被安全门禁拒之门外、根本没启动（未启用 TLS）。绑具体 IP 能通就是因为没触发门禁 | `journalctl -u litepanel`，多半是 TLS；按上面 HTTPS 节配证书 |
 | aria2 反复重启，日志 `Failed to open … session.txt` | 单元已自备该文件；若仍报错是旧单元未更新 | `git pull && sudo ./deploy/install.sh` |
 | 下载页报"失败/未授权"，但 aria2 的 RPC 手动 curl 正常 | 面板 config 里没 `aria2_rpc_secret`（缺=按无 token 发，被 aria2 拒） | `printf '\naria2_rpc_secret = "%s"\n' "$(sed -n 's/^A2_RPC_SECRET=//p' /etc/litepanel/aria2.env)" >> /etc/litepanel/config.toml && systemctl restart litepanel` |
-| 首启不知道密码 | 一次性密码不落文件，只打一次 journald | `journalctl -u litepanel -n 5` |
 | 面板重启后自己托管的服务全停了 | 设计 R1 既知行为（command 型服务随面板进程组退出）；systemd 型与 tmux 终端不受影响 | 服务页手动拉起 |
 | 放几天不动，回来点"上传/下载"要愣很久（下载条目/另存为对话框过很久才出现） | 浏览器手里那些空闲连接在中间（休眠、换网、NAT 回收、tailscale 重连）已经死了，服务端原来也永不回收（没设 IdleTimeout），复用死连接发出的第一个请求要等内核重传超时 | 已修：服务端 `IdleTimeout=60s` 主动回收；WS 客户端按设计 15 节每 25s 心跳、45s 收不到任何帧即判死重连，回前台/恢复网络立刻验活。若仍慢，看是不是标签页被浏览器回收后正在整页重载（静态资源已加长期缓存头） |
 
@@ -156,5 +150,5 @@ tools/                make smoke / smoke-restart / 证伪脚本
 ```
 
 发布构建（`-tags release`，默认）：零日志落盘、stderr 仅 R4 两类例外
-（启动失败摘要 + 一次性初始密码）；`-tags debug` 才往 stderr 打运行日志。
+（启动失败摘要）；`-tags debug` 才往 stderr 打运行日志。
 两套标签的测试都在 `make test` 里。

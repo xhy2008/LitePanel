@@ -42,13 +42,9 @@ func TestWSFsJobsPushesOnDelete(t *testing.T) {
 	svc := wiredFileService(t, &deps)
 
 	const pwd = "wstest-pass-1234"
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 
-	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", token)
+	c := dialWS(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws")
 	defer c.Close()
 	if err := c.WriteMessage(websocket.TextMessage,
 		[]byte(`{"ch":"fsjobs","t":"sub"}`)); err != nil {

@@ -47,19 +47,12 @@ func TestValidateTable(t *testing.T) {
 		wantErr string // 空串表示应通过
 	}{
 		{"默认值合法", func(*Config) {}, ""},
-		{"监听 0.0.0.0 且未设密码应拒绝", func(c *Config) {
+		{"监听 0.0.0.0 未启用 TLS 应拒绝", func(c *Config) {
 			c.Listen = "0.0.0.0"
-			c.PasswordSet = false
-			c.TLS.Enabled = false
-		}, "0.0.0.0"},
-		{"监听 0.0.0.0 已设密码但未启用 TLS 应拒绝", func(c *Config) {
-			c.Listen = "0.0.0.0"
-			c.PasswordSet = true
 			c.TLS.Enabled = false
 		}, "TLS"},
-		{"监听 0.0.0.0 已设密码且启用 TLS 合法", func(c *Config) {
+		{"监听 0.0.0.0 启用 TLS 合法", func(c *Config) {
 			c.Listen = "0.0.0.0"
-			c.PasswordSet = true
 			c.TLS.Enabled = true
 			c.TLS.CertFile = "/etc/litepanel/tls/cert.pem"
 			c.TLS.KeyFile = "/etc/litepanel/tls/key.pem"
@@ -69,7 +62,6 @@ func TestValidateTable(t *testing.T) {
 		{"TLS 启用但证书路径为空应拒绝", func(c *Config) {
 			c.TLS.Enabled = true
 			c.TLS.CertFile = ""
-			c.PasswordSet = true
 			c.Listen = "100.64.0.1"
 		}, "证书"},
 	}
@@ -111,7 +103,6 @@ key_file = "/etc/certs/a.key"
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.PasswordSet = true // 模拟 DB 中已存在密码
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("显式配置应合法: %v", err)
 	}

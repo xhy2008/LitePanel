@@ -59,7 +59,6 @@ export interface SettingsSaveResponse {
 // 原始 group 名（宁可丑，也不要因为漏翻译就整块消失）。
 export const GROUP_LABELS: Record<string, string> = {
   dashboard: '仪表盘',
-  auth: '登录与安全',
   files: '文件管理',
   services: '托管服务',
   terminal: '终端',
@@ -68,4 +67,4 @@ export const GROUP_LABELS: Record<string, string> = {
 
 // 分组在页面上的先后（锚点导航顺序）。未知分组排最后（视图按此排序，
 // 与后端返回顺序解耦，两边不会因顺序假设不同而错位）。
-export const GROUP_ORDER = ['dashboard', 'auth', 'files', 'services', 'terminal', 'download'];
+export const GROUP_ORDER = ['dashboard', 'files', 'services', 'terminal', 'download'];

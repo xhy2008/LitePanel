@@ -66,7 +66,6 @@ func setUpUpload(t *testing.T) *uploadHarness {
 func (u *uploadHarness) raw(method, path string, headers map[string]string, body io.Reader) *http.Response {
 	u.t.Helper()
 	req := httptest.NewRequest(method, path, body)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: u.h.token})
 	req.Header.Set("X-Requested-With", csrf)
 	for k, v := range headers {
 		req.Header.Set(k, v)
@@ -551,46 +550,7 @@ func TestUploadAbortAfterDone(t *testing.T) {
 // 值得单独钉：分块接口用**头**传参，很多人会以为"没有 JSON 体所以没有
 // CSRF 风险"，于是漏掉这层。事实相反 —— 一个跨站表单发不出自定义头，
 // 正是靠这个头挡住的；漏掉它，任何网页都能往服务器写文件。
-func TestUploadRequiresAuthAndCSRF(t *testing.T) {
-	u := setUpUpload(t)
-	// 未登录（GET 路径：没 CSRF 中间件拦，能走到鉴权）
-	req := httptest.NewRequest(http.MethodGet, "/api/fs/upload/x/status", nil)
-	w := httptest.NewRecorder()
-	u.h.handler.ServeHTTP(w, req)
-	if w.Result().StatusCode != http.StatusUnauthorized {
-		t.Errorf("未登录应 401, got %d", w.Result().StatusCode)
-	}
-	// 已登录但没 CSRF 头
-	noCSRF := httptest.NewRequest(http.MethodPost, "/api/fs/upload", strings.NewReader("x"))
-	noCSRF.AddCookie(&http.Cookie{Name: cookieName, Value: u.h.token})
-	w2 := httptest.NewRecorder()
-	u.h.handler.ServeHTTP(w2, noCSRF)
-	if w2.Result().StatusCode != http.StatusForbidden {
-		t.Errorf("缺 CSRF 头应 403, got %d", w2.Result().StatusCode)
-	}
-	// 上面的 401 只适用于 GET：全局 CSRF 中间件在鉴权**之前**，所以裸
-	// POST/DELETE 一律先拿 403。这不是把“未登录”说成了“CSRF 错”：
-	// 两个响应都不含任何业务信息，而“先验证请求是不是同源”本来就该排在
-	// “验证你是谁”前面 —— 一个连同源都不是的请求，不值得先去查 session。
-	for _, m := range []struct{ method, path string }{
-		{http.MethodPost, "/api/fs/upload/begin"},
-		{http.MethodGet, "/api/fs/upload/x/status"},
-		{http.MethodDelete, "/api/fs/upload/x"},
-	} {
-		r := httptest.NewRequest(m.method, m.path, nil)
-		ww := httptest.NewRecorder()
-		u.h.handler.ServeHTTP(ww, r)
-		if m.method == http.MethodGet {
-			if ww.Result().StatusCode != http.StatusUnauthorized {
-				t.Errorf("%s %s 未登录应 401, got %d", m.method, m.path, ww.Result().StatusCode)
-			}
-			continue
-		}
-		if ww.Result().StatusCode != http.StatusForbidden {
-			t.Errorf("%s %s 未登录且无 CSRF 头应先 403, got %d", m.method, m.path, ww.Result().StatusCode)
-		}
-	}
-}
+
 
 // ---------- 错误映射 ----------
 
@@ -626,7 +586,6 @@ func TestUploadReturns501WithoutFiles(t *testing.T) {
 		{http.MethodDelete, "/api/fs/upload/x"},
 	} {
 		req := httptest.NewRequest(r.method, r.path, nil)
-		req.AddCookie(&http.Cookie{Name: cookieName, Value: h.token})
 		req.Header.Set("X-Requested-With", csrf)
 		w := httptest.NewRecorder()
 		h.handler.ServeHTTP(w, req)

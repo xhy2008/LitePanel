@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"litepanel/internal/api"
-	"litepanel/internal/auth"
 	"litepanel/internal/config"
 	"litepanel/internal/filemgr"
 	"litepanel/internal/logx"
@@ -79,24 +78,8 @@ func main() {
 	}
 	defer db.Close()
 
-	passwordSet, err := auth.PasswordIsSet(db)
-	if err != nil {
-		fatal("读取密码状态失败: %v", err)
-	}
-	cfg.PasswordSet = passwordSet
 	if err := cfg.Validate(); err != nil {
 		fatal("配置校验失败: %v", err)
-	}
-
-	// 首次启动：生成一次性初始密码，只打到 stderr（不落文件）。
-	if !passwordSet {
-		pwd := auth.GenerateInitialPassword()
-		if err := auth.SetInitialPassword(db, pwd); err != nil {
-			fatal("写入初始密码失败: %v", err)
-		}
-		// R4 例外：这不是运行日志而是面板可用性的最低保障 —— 发布构建
-		// 里若不吐这一行，初始密码就永远没人知道（logx 会被编译掉）。
-		stderrNote("一次性初始密码（首次登录后请立即修改）：%s", pwd)
 	}
 
 	addr := resolveListen(cfg, *listenOverride)
@@ -311,15 +294,10 @@ func buildDeps(db *store.DB, cfg config.Config, hub *ws.Hub, debug bool, logw io
 	files := newFileService(db, cfg, hub)
 	downloads := newDownloadService(db, cfg, hub)
 	return api.AuthDeps{
-		DB:       db,
-		Hub:      hub,
-		Sessions: auth.NewSessionStore(db, time.Now, 7*24*time.Hour),
-		// 设计 5.6：同一 IP 连续 5 次失败锁 10 分钟。
-		Limiter:      auth.NewLoginLimiter(time.Now, 5, 10*time.Minute),
-		Clock:        time.Now,
-		SecureCookie: cfg.TLS.Enabled,
-		Debug:        debug,
-		LogWriter:    logw,
+		DB:        db,
+		Hub:       hub,
+		Debug:     debug,
+		LogWriter: logw,
 		// Term 在这里接、而不是在 main 里接：它不需要任何外部入参
 		// （探测器自己知道去 PATH 找 tmux），放进 buildDeps 让"接没接"
 		// 变成装配函数自己的责任，测试也就能只调 buildDeps 来验证。

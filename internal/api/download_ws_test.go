@@ -33,7 +33,7 @@ import (
 // dlWS 起一个只挂 hub 的测试服务并拨一条已订阅 downloads 的连接。
 func dlWS(t *testing.T, hub *ws.Hub) *websocket.Conn {
 	t.Helper()
-	srv := httptest.NewServer(hub.Handler(nil))
+	srv := httptest.NewServer(hub.Handler())
 	t.Cleanup(srv.Close)
 	c, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", nil)
 	if err != nil {

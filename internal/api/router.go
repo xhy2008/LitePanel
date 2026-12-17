@@ -7,28 +7,19 @@ import (
 	"net/http"
 	"path"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
-	"litepanel/internal/auth"
 	"litepanel/internal/logx"
 	"litepanel/internal/store"
 	"litepanel/internal/ws"
 )
 
-// SessionCookieName 是承载会话 token 的 cookie 名。
-const SessionCookieName = "lp_session"
-
-// AuthDeps 是认证相关依赖。
+// AuthDeps 是路由依赖（名字是历史遗留：现在没有任何鉴权，只有装配件）。
 type AuthDeps struct {
-	DB           *store.DB
-	Sessions     *auth.SessionStore
-	Limiter      *auth.LoginLimiter
-	Clock        func() time.Time
-	SessionTTL   time.Duration
-	SecureCookie bool
-	Hub          *ws.Hub
+	DB *store.DB
+	// Hub 是 WS 推送中专用的 hub；nil 时不挂 /ws。
+	Hub *ws.Hub
 
 	// Debug 打开逐请求访问日志（仅 dev 构建默认开启，见 cmd/litepanel）。
 	Debug bool
@@ -82,8 +73,7 @@ type AuthDeps struct {
 	SettingsApply SettingsApply
 }
 
-// NewRouter 返回面板根路由。static 为 nil 时不挂载前端（便于 API 测试）；
-// deps.Sessions 为 nil 时 API 一律返回 501（仅用于早期骨架测试）。
+// NewRouter 返回面板根路由。static 为 nil 时不挂载前端（便于 API 测试）。
 func NewRouter(static fs.FS, deps AuthDeps) chi.Router {
 	r := chi.NewRouter()
 
@@ -96,133 +86,113 @@ func NewRouter(static fs.FS, deps AuthDeps) chi.Router {
 		})
 	}
 
-	authed := func(h http.HandlerFunc) http.HandlerFunc { return requireAuth(deps)(h) }
-
+	// 接口一律不鉴权：面板只在内网用（用户明确要求去掉登陆态）。
+	// 所以这里不再有登录/改密/会话吊销这些端点，也没有 CSRF 头的要求 ——
+	// 没有 cookie 可跨站偷，那个检查原来防的东西整个不存。
 	r.Route("/api", func(a chi.Router) {
-		// 面板所有非 GET 请求都必须带 X-Requested-With（含登录本身）。
-		a.Use(csrfGuard)
-		if deps.Sessions == nil || deps.Limiter == nil {
-			a.HandleFunc("/*", notImplemented)
-			a.HandleFunc("/", notImplemented)
-			return
-		}
-		a.Post("/login", handleLogin(deps))
-		// /api/me 不套鉴权：未登录也要返 200 + {authenticated:false}。
-		a.Get("/me", handleMe(deps))
-		a.Post("/logout", authed(handleLogout(deps)))
-		a.Post("/password", authed(handleChangePassword(deps)))
 		ping := func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		}
-		a.Get("/ping", authed(ping))
-		a.Post("/ping", authed(ping))
+		a.Get("/ping", ping)
+		a.Post("/ping", ping)
 		if deps.Services != nil {
-			a.Get("/services", authed(handleServicesList(deps)))
-			a.Post("/services", authed(handleServicesCreate(deps)))
-			a.Patch("/services/{id}", authed(handleServicesUpdate(deps)))
-			a.Delete("/services/{id}", authed(handleServicesDelete(deps)))
-			a.Post("/services/{id}/toggle", authed(handleServiceToggle(deps)))
-			a.Get("/services/{id}/log", authed(handleServiceLog(deps)))
-			a.Delete("/services/{id}/log", authed(handleServiceLogClear(deps)))
+			a.Get("/services", handleServicesList(deps))
+			a.Post("/services", handleServicesCreate(deps))
+			a.Patch("/services/{id}", handleServicesUpdate(deps))
+			a.Delete("/services/{id}", handleServicesDelete(deps))
+			a.Post("/services/{id}/toggle", handleServiceToggle(deps))
+			a.Get("/services/{id}/log", handleServiceLog(deps))
+			a.Delete("/services/{id}/log", handleServiceLogClear(deps))
 		}
 		if deps.Term != nil {
-			a.Get("/term/health", authed(handleTermHealth(deps.Term)))
+			a.Get("/term/health", handleTermHealth(deps.Term))
 		}
 		if deps.TermSessions != nil {
-			a.Get("/term/sessions", authed(handleTermSessionsList(deps.TermSessions)))
-			a.Post("/term/sessions", authed(handleTermSessionsCreate(deps.TermSessions)))
-			a.Patch("/term/sessions/{id}", authed(handleTermSessionsRename(deps.TermSessions)))
-			a.Delete("/term/sessions/{id}", authed(handleTermSessionsDelete(deps.TermSessions)))
-			a.Get("/term/sessions/{id}/output", authed(handleTermSessionOutput(deps.TermSessions)))
+			a.Get("/term/sessions", handleTermSessionsList(deps.TermSessions))
+			a.Post("/term/sessions", handleTermSessionsCreate(deps.TermSessions))
+			a.Patch("/term/sessions/{id}", handleTermSessionsRename(deps.TermSessions))
+			a.Delete("/term/sessions/{id}", handleTermSessionsDelete(deps.TermSessions))
+			a.Get("/term/sessions/{id}/output", handleTermSessionOutput(deps.TermSessions))
 		}
 		if deps.Commands != nil {
-			a.Get("/commands", authed(handleCommandsList(deps.Commands)))
-			a.Post("/commands", authed(handleCommandsCreate(deps.Commands)))
+			a.Get("/commands", handleCommandsList(deps.Commands))
+			a.Post("/commands", handleCommandsCreate(deps.Commands))
 			// /commands/busy 必须挂在 /commands/{id} 之前抢不到位置？chi 按
 			// 静态段优先匹配，这里显式分开写是为了让"路由被 /{id} 吃掉"
 			// 这种错在测试里立刻可见（busy 会被解成 id 非数字 → 400）。
-			a.Get("/commands/busy", authed(handleCommandsBusy(deps.Commands)))
-			a.Patch("/commands/{id}", authed(handleCommandsUpdate(deps.Commands)))
-			a.Delete("/commands/{id}", authed(handleCommandsDelete(deps.Commands)))
-			a.Post("/commands/{id}/move", authed(handleCommandsMove(deps.Commands)))
-			a.Post("/commands/{id}/run", authed(handleCommandsRun(deps.Commands)))
+			a.Get("/commands/busy", handleCommandsBusy(deps.Commands))
+			a.Patch("/commands/{id}", handleCommandsUpdate(deps.Commands))
+			a.Delete("/commands/{id}", handleCommandsDelete(deps.Commands))
+			a.Post("/commands/{id}/move", handleCommandsMove(deps.Commands))
+			a.Post("/commands/{id}/run", handleCommandsRun(deps.Commands))
 		}
 		if deps.Files != nil {
-			a.Get("/fs/list", authed(handleFSList(deps.Files)))
-			a.Get("/fs/stat", authed(handleFSStat(deps.Files)))
-			a.Get("/fs/roots", authed(handleFSRoots(deps.Files)))
-			a.Get("/fs/download", authed(handleFSDownload(deps.Files)))
-			a.Get("/fs/zip", authed(handleFSZip(deps.Files)))
-			a.Post("/fs/mkdir", authed(handleFSMkdir(deps.Files)))
-			a.Post("/fs/rename", authed(handleFSRename(deps.Files)))
+			a.Get("/fs/list", handleFSList(deps.Files))
+			a.Get("/fs/stat", handleFSStat(deps.Files))
+			a.Get("/fs/roots", handleFSRoots(deps.Files))
+			a.Get("/fs/download", handleFSDownload(deps.Files))
+			a.Get("/fs/zip", handleFSZip(deps.Files))
+			a.Post("/fs/mkdir", handleFSMkdir(deps.Files))
+			a.Post("/fs/rename", handleFSRename(deps.Files))
 			// 回收站。/fs/trash/empty 与 /fs/trash/{id}/restore 段数不同
 			// （3 vs 4），chi 不会串（同 /fs/upload/begin 的注意点）。
-			a.Get("/fs/trash", authed(handleFSTrashList(deps.Files)))
-			a.Post("/fs/trash/empty", authed(handleFSTrashEmpty(deps.Files)))
-			a.Post("/fs/trash/{id}/restore", authed(handleFSTrashRestore(deps.Files)))
-			a.Delete("/fs/trash/{id}", authed(handleFSTrashPurge(deps.Files)))
+			a.Get("/fs/trash", handleFSTrashList(deps.Files))
+			a.Post("/fs/trash/empty", handleFSTrashEmpty(deps.Files))
+			a.Post("/fs/trash/{id}/restore", handleFSTrashRestore(deps.Files))
+			a.Delete("/fs/trash/{id}", handleFSTrashPurge(deps.Files))
 			// 上传。/fs/upload/begin 与 /fs/upload/{uploadID} 都是 POST/DELETE
 			// 的同前缀路径，chi 静态段优先，但顺序写在前头让"begin 被
 			// {uploadID} 吃掉"这种错一眼可见（同 /commands/busy 的写法）。
-			a.Post("/fs/upload/begin", authed(handleUploadBegin(deps.Files)))
-			a.Post("/fs/upload", authed(handleUploadChunk(deps.Files)))
-			a.Get("/fs/upload/{uploadID}/status", authed(handleUploadStatus(deps.Files)))
-			a.Delete("/fs/upload/{uploadID}", authed(handleUploadAbort(deps.Files)))
+			a.Post("/fs/upload/begin", handleUploadBegin(deps.Files))
+			a.Post("/fs/upload", handleUploadChunk(deps.Files))
+			a.Get("/fs/upload/{uploadID}/status", handleUploadStatus(deps.Files))
+			a.Delete("/fs/upload/{uploadID}", handleUploadAbort(deps.Files))
 		}
 		// 后台任务队列（设计 709–711）。与 Files 同级而不是套在里面：
 		// Jobs 是独立字段，生产里两者同源，但装配上互不承担义务 —— 把
 		// /fs/jobs 藏在 Files 的守卫里，会让"只接了任务没接文件"这种
-		// 装配状态无法表达（反之亦然）。放在同一个 authed 组里是硬要求：
-		// 这些端点能发起删除，漏 CSRF 等于任意网页放一张图片就能让用户
-		// 的面板删他自己的文件。
+		// 装配状态无法表达（反之亦然）。
 		if deps.Jobs != nil {
 			// 删除 = 一条 op=delete 的任务。路径保留（M6-T5 前端在用），
-			// 实现走队列的理由见 handlers_trash.go 头注。它用的是 deps.Jobs,
-			// 所以守卫也归 Jobs：挂在 Files 的守卫里会变成"Files 接了而
-			// Jobs 没接"时注册出一个拿 nil 依赖的处理器。
-			a.Post("/fs/delete", authed(handleFSDelete(deps.Jobs)))
-			a.Post("/fs/jobs", authed(handleFSJobSubmit(deps.Jobs)))
-			a.Get("/fs/jobs", authed(handleFSJobList(deps.Jobs)))
-			a.Delete("/fs/jobs/{id}", authed(handleFSJobCancel(deps.Jobs)))
-			a.Post("/fs/jobs/{id}/retry", authed(handleFSJobRetry(deps.Jobs)))
+			// 实现走队列的理由见 handlers_trash.go 头注。它用的是 deps.Jobs。
+			a.Post("/fs/delete", handleFSDelete(deps.Jobs))
+			a.Post("/fs/jobs", handleFSJobSubmit(deps.Jobs))
+			a.Get("/fs/jobs", handleFSJobList(deps.Jobs))
+			a.Delete("/fs/jobs/{id}", handleFSJobCancel(deps.Jobs))
+			a.Post("/fs/jobs/{id}/retry", handleFSJobRetry(deps.Jobs))
 		}
 		// 下载（设计 751–760）。aria2 的 RPC 地址与密钥由 M7-T5 的设置热重载
 		// 提供，这里只依赖注入进来的实例；未注入时整套端点 501（见 AuthDeps
 		// 的字段注释：为什么不是 503）。
 		if deps.Settings != nil {
-			a.Get("/settings", authed(handleSettingsGet(deps.Settings)))
-			a.Put("/settings", authed(handleSettingsPut(deps.Settings, deps.SettingsApply)))
+			a.Get("/settings", handleSettingsGet(deps.Settings))
+			a.Put("/settings", handleSettingsPut(deps.Settings, deps.SettingsApply))
 		}
-		// 吊销全部会话只依赖 Sessions（上面已确保非 nil），不依附设置模块。
-		a.Post("/sessions/revoke-all", authed(handleRevokeAllSessions(deps)))
 		if deps.Downloads != nil {
 			dl := deps.Downloads
-			a.Get("/dl/health", authed(handleDLHealth(dl)))
-			a.Get("/dl/summary", authed(handleDLSummary(dl)))
-			a.Get("/dl/tasks", authed(handleDLTasks(dl)))
-			a.Post("/dl/tasks", authed(handleDLAdd(dl)))
+			a.Get("/dl/health", handleDLHealth(dl))
+			a.Get("/dl/summary", handleDLSummary(dl))
+			a.Get("/dl/tasks", handleDLTasks(dl))
+			a.Post("/dl/tasks", handleDLAdd(dl))
 			// /dl/history 必须挂在 /dl/tasks/{gid} 之外：它是集合级的清除，
 			// 塞进 {gid} 下面会把 "history" 解成一个 gid。
-			a.Delete("/dl/history", authed(handleDLClearHistory(dl)))
-			a.Post("/dl/tasks/{gid}/pause", authed(handleDLControl(dl, dl.Pause)))
-			a.Post("/dl/tasks/{gid}/resume", authed(handleDLControl(dl, dl.Resume)))
-			a.Delete("/dl/tasks/{gid}", authed(handleDLRemove(dl)))
+			a.Delete("/dl/history", handleDLClearHistory(dl))
+			a.Post("/dl/tasks/{gid}/pause", handleDLControl(dl, dl.Pause))
+			a.Post("/dl/tasks/{gid}/resume", handleDLControl(dl, dl.Resume))
+			a.Delete("/dl/tasks/{gid}", handleDLRemove(dl))
 		}
 		if deps.Metrics != nil {
-			// 性能监控快照公开（设计偏离，用户明确要求）：登录页也要画仪表。
-			// 未登录时前端 attachMetrics 拉 snapshot 不再 401 → 不再刷屏。
 			a.Get("/metrics/snapshot", handleMetricsSnapshot(deps.Metrics))
 		}
-		// 兜底：/api 下的其他路径先过鉴权，再回 501，
-		// 避免未登录访问未实现接口被误判为 404/200。
-		a.Handle("/*", authed(notImplemented))
+		// 兜底：/api 下未实现的路径统一 501（不落 404 让前端当成路由错误）。
+		a.Handle("/*", http.HandlerFunc(notImplemented))
 	})
 
 	// 事件接线（supervisor -> hub）只在 cmd/litepanel 的 wireServices 里做一次。
 	// 这里再写一遍会让"接没接线"有两个主人：实测删掉 wireServices 里的
 	// OnEvent，接线测试照过 —— 两个主人互相掩盖了漏接。与 wireMetrics 同规。
 	if deps.Hub != nil {
-		r.Handle("/ws", deps.Hub.Handler(wsAuth(deps)))
+		r.Handle("/ws", deps.Hub.Handler())
 	}
 
 	if static != nil {
@@ -230,18 +200,6 @@ func NewRouter(static fs.FS, deps AuthDeps) chi.Router {
 		r.Handle("/*", spaHandler(static, fileServer))
 	}
 	return r
-}
-
-// wsAuth 把 WS 握手鉴权委托给会话存储（cookie 与 HTTP 一致）。
-func wsAuth(deps AuthDeps) func(*http.Request) bool {
-	return func(r *http.Request) bool {
-		c, err := r.Cookie(SessionCookieName)
-		if err != nil || c.Value == "" {
-			return false
-		}
-		_, ok, err := deps.Sessions.Validate(c.Value)
-		return err == nil && ok
-	}
 }
 
 func notImplemented(w http.ResponseWriter, r *http.Request) {

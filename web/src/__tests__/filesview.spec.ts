@@ -39,8 +39,7 @@ async function mk(listPage: ListPage = page(), opts: { url?: string; roots?: str
   post.mockResolvedValue({ job_id: 7, id: 7, state: 'pending' });
   del.mockResolvedValue({});
   resetApi();
-  setApi({ get, post, del, patch: vi.fn(), put: vi.fn() } as never,
-    { pathname: '/files', search: '', assign: () => {} }, vi.fn() as never);
+  setApi({ get, post, del, patch: vi.fn(), put: vi.fn() } as never, vi.fn() as never);
 
   const pinia = createPinia();
   setActivePinia(pinia);

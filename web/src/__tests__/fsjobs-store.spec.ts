@@ -75,33 +75,26 @@ beforeEach(() => {
 
 describe('fsJobs store', () => {
   it('load 拉列表；后端回 null 时兜成空数组而不是崩', async () => {
-    setApi(fakeApi([row()]) as any, { pathname: '/', search: '', assign: vi.fn() });
+    setApi(fakeApi([row()]) as any);
     const s = useFsJobsStore();
     await s.load();
     expect(s.items).toHaveLength(1);
     expect(s.loaded).toBe(true);
 
-    setApi({ ...fakeApi(), get: vi.fn(async () => ({ jobs: null })) } as any, {
-      pathname: '/',
-      search: '',
-      assign: vi.fn(),
-    });
+    setApi({ ...fakeApi(), get: vi.fn(async () => ({ jobs: null })) } as any);
     const s2 = useFsJobsStore();
     await s2.load();
     expect(s2.items).toEqual([]);
   });
 
   it('activeCount 只数 pending 与 running', async () => {
-    setApi(
-      fakeApi([
+    setApi(fakeApi([
         row({ id: 1, state: 'running' }),
         row({ id: 2, state: 'pending' }),
         row({ id: 3, state: 'done' }),
         row({ id: 4, state: 'failed' }),
         row({ id: 5, state: 'interrupted' }),
-      ]) as any,
-      { pathname: '/', search: '', assign: vi.fn() },
-    );
+      ]) as any);
     const s = useFsJobsStore();
     await s.load();
     expect(s.activeCount).toBe(2);
@@ -110,11 +103,7 @@ describe('fsJobs store', () => {
 
   // applyProgress 的核心契约：合并而不覆盖 src。
   it('applyProgress 合并推送但保留 src（推送里没有它）', async () => {
-    setApi(fakeApi([row({ src: ['/a', '/b', '/c'] })]) as any, {
-      pathname: '/',
-      search: '',
-      assign: vi.fn(),
-    });
+    setApi(fakeApi([row({ src: ['/a', '/b', '/c'] })]) as any);
     const s = useFsJobsStore();
     await s.load();
     s.applyProgress(prog({ entries_done: 8, state: 'done' }));
@@ -126,7 +115,7 @@ describe('fsJobs store', () => {
 
   // 推一个列表里没有的 id：不能就地插入半截数据（那会缺 src），得重拉。
   it('收到未知 id 的推送时重拉而不是插进残缺行', async () => {
-    setApi(fakeApi([]) as any, { pathname: '/', search: '', assign: vi.fn() });
+    setApi(fakeApi([]) as any);
     const s = useFsJobsStore();
     await s.load();
     s.applyProgress(prog({ id: 777 }));
@@ -136,7 +125,7 @@ describe('fsJobs store', () => {
   });
 
   it('submit 走 /fs/jobs 并立刻把这条并进列表', async () => {
-    setApi(fakeApi([]) as any, { pathname: '/', search: '', assign: vi.fn() });
+    setApi(fakeApi([]) as any);
     const s = useFsJobsStore();
     const id = await s.submit({ op: 'delete', paths: ['/x'] });
     expect(id).toBe(99);
@@ -147,11 +136,7 @@ describe('fsJobs store', () => {
 
   // 取消不写终态：这是与后端"两个主人"规则对齐的那一半。
   it('cancel 只置 cancel_requested，绝不自己写 state', async () => {
-    setApi(fakeApi([row({ id: 5, state: 'running' })]) as any, {
-      pathname: '/',
-      search: '',
-      assign: vi.fn(),
-    });
+    setApi(fakeApi([row({ id: 5, state: 'running' })]) as any);
     const s = useFsJobsStore();
     await s.load();
     await s.cancel(5);
@@ -165,7 +150,7 @@ describe('fsJobs store', () => {
     api.del = vi.fn(async () => {
       throw { code: 'not_cancellable', message: '已终态', status: 409 };
     });
-    setApi(api as any, { pathname: '/', search: '', assign: vi.fn() });
+    setApi(api as any);
     const s = useFsJobsStore();
     await s.load();
     await expect(s.cancel(5)).rejects.toBeTruthy();
@@ -174,11 +159,7 @@ describe('fsJobs store', () => {
   });
 
   it('retry 提交到 /retry 并把行改回 pending', async () => {
-    setApi(fakeApi([row({ id: 1, state: 'interrupted' })]) as any, {
-      pathname: '/',
-      search: '',
-      assign: vi.fn(),
-    });
+    setApi(fakeApi([row({ id: 1, state: 'interrupted' })]) as any);
     const s = useFsJobsStore();
     await s.load();
     await s.retry(1);

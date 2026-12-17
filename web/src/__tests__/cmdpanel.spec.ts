@@ -76,7 +76,7 @@ async function mountPanel(o: Opts = {}) {
   setActivePinia(createPinia());
   resetApi();
   f = fakeApi(o);
-  setApi(f.api as never, location);
+  setApi(f.api as never);
   router = makeRouter();
   await router.push('/quick');
   await router.isReady();
@@ -107,15 +107,12 @@ describe('CommandsPanel 列表', () => {
   it('列表读不到时说明原因，不画一个空列表让用户白找', async () => {
     setActivePinia(createPinia());
     resetApi();
-    setApi(
-      {
+    setApi({
         get: vi.fn(async () => {
           throw new Error('数据库被占用');
         }),
         post: vi.fn(), patch: vi.fn(), put: vi.fn(), del: vi.fn(),
-      } as never,
-      location,
-    );
+      } as never);
     router = makeRouter();
     await router.push('/quick');
     const w = mount(CommandsPanel, { global: { plugins: [router] } });

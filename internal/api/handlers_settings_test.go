@@ -17,7 +17,7 @@ import (
 
 func newSetEnv(t *testing.T, apply api.SettingsApply) *pwEnv {
 	t.Helper()
-	return newPWEnvWith(t, "initial-pass-123", func(d *api.AuthDeps) {
+	return newPWEnvWith(t, func(d *api.AuthDeps) {
 		d.Settings = settings.NewStore(d.DB, nil, nil)
 		d.SettingsApply = apply
 		// 设置接口受"必须先改初始密码"的闸门管（那是中间件对**所有**非白名单
@@ -57,17 +57,11 @@ func findItem(t *testing.T, body map[string]any, key string) (map[string]any, bo
 // 反过来断言"白名单之外无所有"，新增的行默认就是泄不了的。
 func TestSettingsGetOnlyExposesRegistryKeys(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
-	// 表里确实有非注册的行（auth 写的），否则这条测试是空转。
-	var n int
-	if err := e.db.SqlDB().QueryRow(
-		`SELECT count(*) FROM settings WHERE key NOT IN (` +
-			quoteList(settings.Defs()) + `)`,
-	).Scan(&n); err != nil {
+	// 表里塞一行非注册键（模拟历史遗留/手改库），否则这条是空转。
+	if _, err := e.db.SqlDB().Exec(
+		`INSERT INTO settings(key,value,updated_at) VALUES('legacy_key','x',0)`,
+	); err != nil {
 		t.Fatal(err)
-	}
-	if n == 0 {
-		t.Fatal("前置条件失败：settings 表里没有非注册的键，这条什么都没测")
 	}
 	code, body := e.do("GET", "/api/settings", "")
 	if code != http.StatusOK {
@@ -91,7 +85,7 @@ func TestSettingsGetOnlyExposesRegistryKeys(t *testing.T) {
 	}
 	// 兜底：连字符串都不该出现（防止哪天有人把整行原样塞进某个字段）。
 	raw, _ := json.Marshal(body)
-	for _, secret := range []string{"password_hash", "must_change_password", "$2"} {
+	for _, secret := range []string{"legacy_key"} {
 		if strings.Contains(string(raw), secret) {
 			t.Errorf("响应里出现了 %q", secret)
 		}
@@ -110,7 +104,6 @@ func quoteList(defs []settings.Def) string {
 // GET 的密钥项只暴露 has_value，绝不回显原值。
 func TestSettingsGetMasksSecret(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
 	// 先真设一个密钥。
 	code, body := e.do("PUT", "/api/settings", `{"aria2_rpc_secret":"s3cr3t"}`)
 	if code != http.StatusOK {
@@ -147,11 +140,10 @@ func TestSettingsGetMasksSecret(t *testing.T) {
 // 出现"框里显示 5 但表单模型是 '5'"这类只有人眼能发现的错位。
 func TestSettingsGetIntIsNumber(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
 	_, body := e.do("GET", "/api/settings", "")
-	item, ok := findItem(t, body, "session_ttl_days")
+	item, ok := findItem(t, body, "stop_grace_sec")
 	if !ok {
-		t.Fatal("找不到 session_ttl_days")
+		t.Fatal("找不到 stop_grace_sec")
 	}
 	if _, isNum := item["value"].(float64); !isNum {
 		t.Errorf("int 项的 value 应是 JSON number，得 %T %v", item["value"], item["value"])
@@ -162,13 +154,12 @@ func TestSettingsGetIntIsNumber(t *testing.T) {
 // 只回 "failed" 是这个项目明令禁止的失效模式。
 func TestSettingsPutInvalidReturnsReason(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
-	code, body := e.do("PUT", "/api/settings", `{"session_ttl_days":9999}`)
+	code, body := e.do("PUT", "/api/settings", `{"stop_grace_sec":9999}`)
 	if code != http.StatusBadRequest {
 		t.Fatalf("越界值应 400, got %d %+v", code, body)
 	}
 	msg, _ := body["message"].(string)
-	if !strings.Contains(msg, "365") && !strings.Contains(msg, "天") {
+	if !strings.Contains(msg, "120") && !strings.Contains(msg, "秒") {
 		t.Errorf("错误信息应告诉用户合法范围, got %q", msg)
 	}
 }
@@ -177,8 +168,7 @@ func TestSettingsPutInvalidReturnsReason(t *testing.T) {
 // 那一项永远不生效。
 func TestSettingsPutUnknownKey(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
-	code, body := e.do("PUT", "/api/settings", `{"made_up_key":"x","login_max_fails":7}`)
+	code, body := e.do("PUT", "/api/settings", `{"made_up_key":"x","stop_grace_sec":7}`)
 	if code != http.StatusBadRequest {
 		t.Fatalf("未知键应整批 400, got %d %+v", code, body)
 	}
@@ -187,9 +177,9 @@ func TestSettingsPutUnknownKey(t *testing.T) {
 	}
 	// 同一批里合法的项**不得**被写进去。
 	_, got := e.do("GET", "/api/settings", "")
-	item, _ := findItem(t, got, "login_max_fails")
-	if v, _ := item["value"].(float64); v != 5 {
-		t.Errorf("整批应回滚，login_max_fails 不该变成 7，得 %v", item["value"])
+	item, _ := findItem(t, got, "stop_grace_sec")
+	if v, _ := item["value"].(float64); v != 10 {
+		t.Errorf("整批应回滚，stop_grace_sec 不该变成 7，得 %v", item["value"])
 	}
 }
 
@@ -197,7 +187,6 @@ func TestSettingsPutUnknownKey(t *testing.T) {
 // 照字面清空的后果：改下载目录顺手清掉 RPC 密钥，"改了个目录，下载全坏了"。
 func TestSettingsPutSecretEmptyMeansKeep(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
 	if code, _ := e.do("PUT", "/api/settings", `{"aria2_rpc_secret":"k1"}`); code != http.StatusOK {
 		t.Fatalf("先设密钥失败: %d", code)
 	}
@@ -218,8 +207,7 @@ func TestSettingsPutSecretEmptyMeansKeep(t *testing.T) {
 func TestSettingsPutTriggersApply(t *testing.T) {
 	var hits int
 	e := newSetEnv(t, func(ctx context.Context) error { hits++; return nil })
-	e.login("initial-pass-123")
-	code, body := e.do("PUT", "/api/settings", `{"login_max_fails":9}`)
+	code, body := e.do("PUT", "/api/settings", `{"stop_grace_sec":9}`)
 	if code != http.StatusOK {
 		t.Fatalf("got %d %+v", code, body)
 	}
@@ -233,8 +221,7 @@ func TestSettingsPutTriggersApply(t *testing.T) {
 
 func TestSettingsPutApplyFailureNot500(t *testing.T) {
 	e := newSetEnv(t, func(ctx context.Context) error { return context.DeadlineExceeded })
-	e.login("initial-pass-123")
-	code, body := e.do("PUT", "/api/settings", `{"login_max_fails":9}`)
+	code, body := e.do("PUT", "/api/settings", `{"stop_grace_sec":9}`)
 	if code != http.StatusOK {
 		t.Fatalf("applier 失败不该 500（值已写库）, got %d", code)
 	}
@@ -252,13 +239,12 @@ func TestSettingsGetInvalidStoredValue(t *testing.T) {
 	e := newSetEnv(t, nil)
 	// 绕过 API 直接往库里塞坏值（模拟旧版本/手改库）。
 	if _, err := e.db.SqlDB().Exec(
-		`INSERT INTO settings(key,value,updated_at) VALUES('login_max_fails','o3',0)`,
+		`INSERT INTO settings(key,value,updated_at) VALUES('stop_grace_sec','o3',0)`,
 	); err != nil {
 		t.Fatal(err)
 	}
-	e.login("initial-pass-123")
 	_, body := e.do("GET", "/api/settings", "")
-	item, ok := findItem(t, body, "login_max_fails")
+	item, ok := findItem(t, body, "stop_grace_sec")
 	if !ok {
 		t.Fatal("坏值项也要出现在响应里")
 	}
@@ -267,35 +253,6 @@ func TestSettingsGetInvalidStoredValue(t *testing.T) {
 	}
 	if v, _ := item["value"].(string); v != "o3" {
 		t.Errorf("坏值应原样返回（让用户能看见并改掉），得 %v", item["value"])
-	}
-}
-
-// revoke-all 吊销一切会话，包括当前这一个。
-func TestRevokeAllKillsCurrentSession(t *testing.T) {
-	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
-	code, body := e.do("POST", "/api/sessions/revoke-all", "")
-	if code != http.StatusOK {
-		t.Fatalf("got %d %+v", code, body)
-	}
-	if body["reauth_required"] != true {
-		t.Errorf("应要求重新登录, got %+v", body)
-	}
-	// 当前 cookie 已随响应被清；再访问受保护接口必须 401。
-	if code, _ := e.do("GET", "/api/settings", ""); code != http.StatusUnauthorized {
-		t.Errorf("revoke-all 之后当前会话应失效，得 %d", code)
-	}
-}
-
-// 未登录访问设置接口一律 401（GET 与 PUT 都要）。
-func TestSettingsRequireAuth(t *testing.T) {
-	e := newSetEnv(t, nil)
-	if code, _ := e.do("GET", "/api/settings", ""); code != http.StatusUnauthorized {
-		t.Errorf("GET 未登录应 401, got %d", code)
-	}
-	// do() 在非 GET 时会自动带上 CSRF 头，但**不带**会话 cookie。
-	if code, _ := e.do("PUT", "/api/settings", `{"login_max_fails":9}`); code != http.StatusUnauthorized {
-		t.Errorf("PUT 未登录应 401, got %d", code)
 	}
 }
 
@@ -310,7 +267,6 @@ func TestSettingsRequireAuth(t *testing.T) {
 // 出"可不填"的输入框而后端拒收空串这种事不会发生。
 func TestRequiredMatchesValidator(t *testing.T) {
 	e := newSetEnv(t, nil)
-	e.login("initial-pass-123")
 	_, body := e.do("GET", "/api/settings", "")
 	flagged := map[string]bool{}
 	groups, _ := body["groups"].([]any)
@@ -354,7 +310,6 @@ func probeEmpty(t *testing.T, key string) (rejected bool, _ error) {
 		`UPDATE settings SET value='0' WHERE key='must_change_password'`); err != nil {
 		return false, err
 	}
-	e.login("initial-pass-123")
 	code, _ := e.do("PUT", "/api/settings", `{"`+key+`":""}`)
 	return code == http.StatusBadRequest, nil
 }

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"litepanel/internal/api"
 	"litepanel/internal/config"
 	"litepanel/internal/terminal"
 	"litepanel/internal/ws"
@@ -30,9 +29,6 @@ func newCmdWiringServer(t *testing.T, pwd string) (http.Handler, func(method, pa
 	t.Helper()
 	db := openTestDB(t)
 	requireTermSessionsTable(t, db)
-	if err := seedPasswordNoChange(db, pwd); err != nil {
-		t.Fatal(err)
-	}
 	tw := wireTerminal(db, ws.NewHub())
 	deps := buildDeps(db, config.Config{}, ws.NewHub(), false, nil)
 	// 走生产的装配入口，而不是在测试里逐个字段赋值：main 少接一根线时
@@ -40,11 +36,9 @@ func newCmdWiringServer(t *testing.T, pwd string) (http.Handler, func(method, pa
 	attachTerminalDeps(&deps, db, tw)
 
 	srv := newTestServer(t, deps)
-	token := loginForToken(t, srv, pwd)
 	call := func(method, path, body string) (int, string) {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("X-Requested-With", "litepanel")
-		req.AddCookie(&http.Cookie{Name: api.SessionCookieName, Value: token})
 		rec := httptest.NewRecorder()
 		srv.Config.Handler.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()

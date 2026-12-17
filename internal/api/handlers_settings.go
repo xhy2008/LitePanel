@@ -253,19 +253,3 @@ func groupItems(vals []settings.Value) []settingGroup {
 	}
 	return groups
 }
-
-// handleRevokeAllSessions 吊销全部登录会话（设置页"注销所有其他设备"）。
-//
-// 与改密码时的 RevokeAll 同一条路径。当前会话也一起吊销，所以响应里带
-// reauth_required，前端据此跳登录页 —— 如果只吊销"别人"，用户其实无法
-// 确认这件事真的发生了。
-func handleRevokeAllSessions(deps AuthDeps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := deps.Sessions.RevokeAll(); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "吊销会话失败")
-			return
-		}
-		http.SetCookie(w, sessionCookie("", -1, deps.SecureCookie))
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reauth_required": true})
-	}
-}

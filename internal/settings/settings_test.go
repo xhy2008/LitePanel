@@ -334,7 +334,7 @@ func TestSnapshotToleratesCorruptValue(t *testing.T) {
 	if got := sn.Int(MetricIntervalSec, DefaultMetricIntervalSec); got != DefaultMetricIntervalSec {
 		t.Errorf("坏值应回默认，得 %d", got)
 	}
-	if got := sn.Int(SessionTTLDays, 30); got != 30 {
+	if got := sn.Int(TermHistoryLimit, DefaultTermHistoryLimit); got != DefaultTermHistoryLimit {
 		t.Errorf("缺失应回默认，得 %d", got)
 	}
 	if got := sn.String(Aria2RPCURL, "fallback"); got != "http://127.0.0.1:6800/jsonrpc" {

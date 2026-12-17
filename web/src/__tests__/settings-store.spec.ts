@@ -51,10 +51,7 @@ function boot(items: SettingItem[], opts: { putFails?: unknown } = {}) {
     patch: vi.fn(async () => ({})),
     del: vi.fn(async () => ({})),
   };
-  setApi(
-    api as never,
-    { pathname: '/', search: '', assign() {} } as never,
-  );
+  setApi(api as never);
   return api;
 }
 
@@ -165,12 +162,12 @@ describe('settings store', () => {
   it('groups 按已知分组顺序排，未知分组排最后且不会消失', async () => {
     boot([
       item({ key: 'aria2_split', group: 'download' }),
-      item({ key: 'login_max_fails', group: 'auth' }),
+      item({ key: 'stop_grace_sec', group: 'services' }),
       item({ key: 'brand_new', group: 'zzz_future' }),
     ]);
     const s = useSettingsStore();
     await s.load();
     const names = s.groups.map((g) => g.group);
-    expect(names).toEqual(['auth', 'download', 'zzz_future']);
+    expect(names).toEqual(['services', 'download', 'zzz_future']);
   });
 });

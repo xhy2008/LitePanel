@@ -144,12 +144,6 @@ describe('App 三栏骨架的断点分支', () => {
     }
   });
 
-  it('登录页是裸页：不渲染导航与仪表轨', async () => {
-    const { w } = await mountApp(1400, '/login');
-    expect(w.find('.side-nav').exists()).toBe(false);
-    expect(w.find('.right-rail').exists()).toBe(false);
-  });
-
   it('点击 PC 图标条可切页', async () => {
     const { w, router } = await mountApp(1400);
     await w.findAll('.side-nav .tab')[2].trigger('click');
