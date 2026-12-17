@@ -29,7 +29,7 @@ func (s *stubMetrics) OnDemand() (*metrics.Snapshot, error) {
 
 func newMetricsEnv(t *testing.T, src api.MetricsSource) *pwEnv {
 	t.Helper()
-	return newPWEnvWith(t, func(d *api.AuthDeps) { d.Metrics = src })
+	return newPWEnvWith(t, func(d *api.Deps) { d.Metrics = src })
 }
 
 func snapshot(t *testing.T, e *pwEnv) (int, map[string]any) {
@@ -84,7 +84,7 @@ func TestSnapshotDelegatesEveryRequest(t *testing.T) {
 
 func TestSnapshotAccessible(t *testing.T) {
 	src := memSrc()
-	e := newPWEnvWith(t, func(d *api.AuthDeps) { d.Metrics = src })
+	e := newPWEnvWith(t, func(d *api.Deps) { d.Metrics = src })
 	code, body := e.do("GET", "/api/metrics/snapshot", "")
 	if code != http.StatusOK {
 		t.Fatalf("应可访问 200, got %d", code)

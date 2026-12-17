@@ -9,7 +9,7 @@ import (
 )
 
 // newTestServer 用与真实入口相同的路由装配起一个测试服务（不挂前端静态资源）。
-func newTestServer(t *testing.T, deps api.AuthDeps) *httptest.Server {
+func newTestServer(t *testing.T, deps api.Deps) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(api.NewRouter(nil, deps))
 	t.Cleanup(srv.Close)

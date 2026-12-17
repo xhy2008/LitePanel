@@ -18,7 +18,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/files', name: 'files', component: Blank, meta: { title: '文件管理' } },
   { path: '/downloads', name: 'downloads', component: Blank, meta: { title: '下载' } },
   { path: '/settings', name: 'settings', component: Blank, meta: { title: '设置' } },
-  { path: '/login', name: 'login', component: Blank, meta: { title: '登录', bare: true } },
 ];
 
 async function mountApp(width: number, path = '/quick') {

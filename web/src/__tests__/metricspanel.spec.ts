@@ -3,9 +3,9 @@ import { mount } from '@vue/test-utils';
 import MetricsPanel from '../components/metrics/MetricsPanel.vue';
 import type { Snapshot } from '../api/metrics';
 
-// 右栏/登录页共用的实时仪表面板。
+// 右栏/手机顶栏共用的实时仪表面板。
 //
-// 为什么要抽出来：PC 右栏和登录页要显示同一套指标，两处各写一遍
+// 为什么要抽出来：PC 右栏和手机顶栏要显示同一套指标，两处各写一遍
 // 「4 个 Gauge 的 value/sub/unavailable 映射」必然漂移（GPU 的
 // unavailable/reason 组合尤其绕）。规格取自 UI原型-电脑版-v3 的
 // .ggrid/.gcell，不另发明布局。

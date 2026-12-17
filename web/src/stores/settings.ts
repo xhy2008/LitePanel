@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { getApi } from '../api/inject';
+import { GROUP_ORDER } from '../api/settings';
 import type { SettingItem, SettingsResponse, SettingsSaveResponse } from '../api/settings';
 
 function messageOf(e: unknown): string {
@@ -43,7 +44,7 @@ export const useSettingsStore = defineStore('settings', {
     canSave: (s) => Object.keys(s.dirty).length > 0 && !s.saving,
 
     groups: (s) => {
-      const order = ['dashboard', 'files', 'services', 'terminal', 'download'];
+      const order = GROUP_ORDER;
       const byGroup = new Map<string, SettingItem[]>();
       for (const it of s.items) {
         const arr = byGroup.get(it.group) ?? [];

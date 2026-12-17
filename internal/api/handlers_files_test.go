@@ -29,8 +29,6 @@ import (
 // 契约点，替换成测试自己的一厢情愿 —— 替身说返回 A、真实现返回 B，测试
 // 全绿而线上 500。
 
-const csrf = "litepanel" // 设计 5.7：X-Requested-With 的值
-
 // ---------- 本文件的助手 ----------
 
 type filesHarness struct {
@@ -48,7 +46,7 @@ func setUpFiles(t *testing.T) *filesHarness {
 		t.Fatal(err)
 	}
 	h := &filesHarness{root: real}
-	h.harness = newHarnessWith(t, func(d *api.AuthDeps) {
+	h.harness = newHarnessWith(t, func(d *api.Deps) {
 		d.Files = filemgr.NewService(filemgr.Options{ProcDir: "/proc"})
 	})
 	return h
@@ -56,13 +54,13 @@ func setUpFiles(t *testing.T) *filesHarness {
 
 func (f *filesHarness) get(q string) *http.Response {
 	f.t.Helper()
-	return f.do("GET", q, true, "", "", "")
+	return f.do("GET", q, "", "")
 }
 
 // post 带上 CSRF 头（面板所有非 GET 请求都要带）。
 func (f *filesHarness) post(path, body string) *http.Response {
 	f.t.Helper()
-	return f.do("POST", path, true, csrf, body, "")
+	return f.do("POST", path, body, "")
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -532,13 +530,13 @@ func TestFSRoots(t *testing.T) {
 func TestFSNotWired(t *testing.T) {
 	h := newHarness(t)
 	for _, p := range []string{"/api/fs/list?path=/", "/api/fs/roots", "/api/fs/stat?path=/"} {
-		res := h.do("GET", p, true, "", "", "")
+		res := h.do("GET", p, "", "")
 		if res.StatusCode != http.StatusNotImplemented {
 			t.Errorf("%s 未装配应 501, got %d", p, res.StatusCode)
 		}
 	}
 	for _, p := range []string{"/api/fs/mkdir", "/api/fs/rename"} {
-		res := h.do("POST", p, true, csrf, `{"path":"/x"}`, "")
+		res := h.do("POST", p, `{"path":"/x"}`, "")
 		if res.StatusCode != http.StatusNotImplemented {
 			t.Errorf("%s 未装配应 501, got %d", p, res.StatusCode)
 		}
@@ -595,7 +593,7 @@ func (s stubFiles) EmptyTrash(context.Context) (int, error)                { ret
 // 策略需要测试，而它只能靠替身触发。
 func TestFSUnknownErrorIs500(t *testing.T) {
 	boom := errors.New("Input/output error")
-	h := newHarnessWith(t, func(d *api.AuthDeps) { d.Files = stubFiles{boom} })
+	h := newHarnessWith(t, func(d *api.Deps) { d.Files = stubFiles{boom} })
 	cases := []struct{ method, path, body string }{
 		{"GET", "/api/fs/list?path=/", ""},
 		{"GET", "/api/fs/stat?path=/", ""},
@@ -604,11 +602,7 @@ func TestFSUnknownErrorIs500(t *testing.T) {
 		{"POST", "/api/fs/rename", `{"from":"/a","to":"/b"}`},
 	}
 	for _, c := range cases {
-		xrw := ""
-		if c.method == "POST" {
-			xrw = csrf
-		}
-		res := h.do(c.method, c.path, true, xrw, c.body, "")
+		res := h.do(c.method, c.path, c.body, "")
 		if res.StatusCode != http.StatusInternalServerError {
 			t.Errorf("%s %s 未知错误应 500, got %d", c.method, c.path, res.StatusCode)
 			continue
@@ -904,7 +898,7 @@ func (s *slowZipFiles) Zip(ctx context.Context, paths []string, w io.Writer) err
 // 字节，才证明中间没有任何整包缓冲。
 func TestFSZipStreamsWhilePacking(t *testing.T) {
 	slow := &slowZipFiles{started: make(chan []byte, 1), release: make(chan struct{})}
-	h := newHarnessWith(t, func(d *api.AuthDeps) { d.Files = slow })
+	h := newHarnessWith(t, func(d *api.Deps) { d.Files = slow })
 	srv := httptest.NewServer(h.handler)
 	defer srv.Close()
 

@@ -39,7 +39,7 @@ const uploadJanitorInterval = time.Hour
 // 返回值不是装饰：这是唯一一个"漏接没有任何当下症状"的接线。其他漏接
 // 是 501 或空页面，这个是几个月后磁盘莫名少了几个 G，而 du 一翻才发现
 // 是一堆没人能看见的 .chunk。所以它必须自己报告在不在跑。
-func startUploadJanitor(ctx context.Context, deps api.AuthDeps, interval time.Duration) bool {
+func startUploadJanitor(ctx context.Context, deps api.Deps, interval time.Duration) bool {
 	j, ok := deps.Files.(uploadJanitor)
 	if !ok || deps.Files == nil {
 		logx.Info("上传暂存清理未接：暂存目录不会自动回收")

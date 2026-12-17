@@ -17,7 +17,7 @@ func TestEmbedServesIndexHTML(t *testing.T) {
 	if err != nil {
 		t.Fatalf("webdist.Dist: %v", err)
 	}
-	r := api.NewRouter(sub, api.AuthDeps{})
+	r := api.NewRouter(sub, api.Deps{})
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -41,7 +41,7 @@ func TestMissingAssetReturns404NotIndexHTML(t *testing.T) {
 	if err != nil {
 		t.Fatalf("webdist.Dist: %v", err)
 	}
-	r := api.NewRouter(sub, api.AuthDeps{})
+	r := api.NewRouter(sub, api.Deps{})
 
 	req := httptest.NewRequest(http.MethodGet, "/assets/index-deadbeef.js", nil)
 	rec := httptest.NewRecorder()
@@ -59,7 +59,7 @@ func TestFrontendRouteStillFallsBackToIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("webdist.Dist: %v", err)
 	}
-	r := api.NewRouter(sub, api.AuthDeps{})
+	r := api.NewRouter(sub, api.Deps{})
 
 	for _, p := range []string{"/", "/term", "/files", "/settings"} {
 		rec := httptest.NewRecorder()
@@ -87,7 +87,7 @@ func TestStaticAssetCaching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("webdist.Dist: %v", err)
 	}
-	r := api.NewRouter(sub, api.AuthDeps{})
+	r := api.NewRouter(sub, api.Deps{})
 
 	// 找一个真实存在的构建产物
 	ents, err := fs.ReadDir(sub, "assets")
@@ -119,7 +119,7 @@ func TestExtensionBearingUnknownPathIs404(t *testing.T) {
 	if err != nil {
 		t.Fatalf("webdist.Dist: %v", err)
 	}
-	r := api.NewRouter(sub, api.AuthDeps{})
+	r := api.NewRouter(sub, api.Deps{})
 
 	for _, p := range []string{"/favicon.ico", "/missing.css", "/nested/deep.js"} {
 		rec := httptest.NewRecorder()

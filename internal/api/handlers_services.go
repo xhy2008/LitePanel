@@ -95,7 +95,7 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-func handleServicesList(deps AuthDeps) http.HandlerFunc {
+func handleServicesList(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		list, err := service.List(deps.DB)
 		if err != nil {
@@ -115,7 +115,7 @@ func handleServicesList(deps AuthDeps) http.HandlerFunc {
 	}
 }
 
-func handleServicesCreate(deps AuthDeps) http.HandlerFunc {
+func handleServicesCreate(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, err := readServiceJSON(r)
 		if err != nil {
@@ -161,7 +161,7 @@ func mergeInput(base service.ServiceInput, raw *serviceInputJSON) service.Servic
 	return base
 }
 
-func handleServicesUpdate(deps AuthDeps) http.HandlerFunc {
+func handleServicesUpdate(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
@@ -200,7 +200,7 @@ func handleServicesUpdate(deps AuthDeps) http.HandlerFunc {
 
 // handleServicesDelete 运行中的服务先停再删。
 // 否则进程变成面板里再也看不见的孤儿，是最难排查的一类泄漏。
-func handleServicesDelete(deps AuthDeps) http.HandlerFunc {
+func handleServicesDelete(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
@@ -232,7 +232,7 @@ func handleServicesDelete(deps AuthDeps) http.HandlerFunc {
 
 // handleServiceToggle 一个按钮一个接口：跑着就停，停着就跑。
 // 前端的磁贴本来就是单个开关，拆成两个 URL 只是把状态判断推给前端。
-func handleServiceToggle(deps AuthDeps) http.HandlerFunc {
+func handleServiceToggle(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
@@ -281,7 +281,7 @@ type logView struct {
 	BufferLimit int      `json:"buffer_limit"`
 }
 
-func handleServiceLog(deps AuthDeps) http.HandlerFunc {
+func handleServiceLog(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
@@ -311,7 +311,7 @@ func handleServiceLog(deps AuthDeps) http.HandlerFunc {
 	}
 }
 
-func handleServiceLogClear(deps AuthDeps) http.HandlerFunc {
+func handleServiceLogClear(deps Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {

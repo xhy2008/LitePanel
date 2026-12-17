@@ -282,8 +282,8 @@ func TestDebugBuildDoesLog(t *testing.T) {
 	writePanelConfig(t, dir, port)
 
 	out := runPanelOnce(t, bin, dir, port, 2*time.Second)
-	// 日志行的时间戳格式（logx emit 的 "15:04:05.000 LEVEL "）是 debug 产物
-	// 独有的形状：stderrNote 的行不带它。有带级别的日志行 = 管道活。
+	// 日志行的时间戳格式（logx emit 的 "15:04:05.000 LEVEL "）是 debug 产物的形状：
+	// 有带级别的日志行 = 管道活。
 	if !regexp.MustCompile(`\d{2}:\d{2}:\d{2}\.\d{3}\s+(DEBUG|INFO|WARN|ERROR)`).MatchString(out) {
 		t.Fatalf("debug 产物的 stderr 应含带时间戳与级别的日志行, got:\n%s", out)
 	}

@@ -35,7 +35,7 @@ func svcLogChannel(id int64) string {
 
 // serviceEvent 通知前端"列表本身变了"（新建/删除）。
 // 启停的状态变化由 supervisor 自己发，handler 不重复发，免得两处口径打架。
-func (d AuthDeps) serviceEvent(id int64, state string) {
+func (d Deps) serviceEvent(id int64, state string) {
 	if d.Hub == nil {
 		return
 	}
@@ -65,7 +65,7 @@ func itoa(v int64) string {
 // BroadcastServiceEvent 把状态变化推到 services 频道。
 // 帧结构与 metrics 一致（{ch,t,d}），前端只有一套解析逻辑。
 func BroadcastServiceEvent(hub *ws.Hub) func(service.Event) {
-	// AuthDeps.Hub 允许为 nil（只要 API、不要 WS 的场合）。这里不拦，
+	// Deps.Hub 允许为 nil（只要 API、不要 WS 的场合）。这里不拦，
 	// watcher goroutine 会在服务退出时踩空指针 —— 崩在一个纯可选的配置上。
 	if hub == nil {
 		return func(service.Event) {}

@@ -15,7 +15,7 @@ import (
 func newDebugRouter(t *testing.T, w *bytes.Buffer, debug bool) http.Handler {
 	t.Helper()
 	db := openDB(t)
-	return api.NewRouter(nil, api.AuthDeps{
+	return api.NewRouter(nil, api.Deps{
 		DB:        db,
 		Hub:       ws.NewHub(),
 		Debug:     debug,

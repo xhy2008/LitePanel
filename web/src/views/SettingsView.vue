@@ -21,7 +21,7 @@ function labelOf(group: string) {
 
 const notice = computed(() => store.notice);
 
-// 跳转登录后要清掉提示，否则回来还能看见上一条"已保存"。
+// 改动任何设置项时清掉上一条提示，否则还挂着上一条"已保存"。
 function dismissed() {
   store.clearNotice();
 }

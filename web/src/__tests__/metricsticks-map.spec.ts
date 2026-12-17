@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tickBars } from '../composables/metricsTicks';
 import type { Snapshot } from '../api/metrics';
 
-// 手机顶栏竖条的映射（4 指标 + 分隔 + 每块盘），右栏外壳与登录页共用一份。
+// 手机顶栏竖条的映射（4 指标 + 分隔 + 每块盘），右栏外壳与手机顶栏共用一份。
 // 两处各写一遍必然漂移（原型手机版 v2：CPU/内存/GPU/显存 + 分隔 + 占用最高的盘）。
 
 function snap(over: Partial<Snapshot> = {}): Snapshot {

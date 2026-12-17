@@ -23,7 +23,7 @@ type svcEnv struct {
 func newSvcEnv(t *testing.T) *svcEnv {
 	t.Helper()
 	e := &svcEnv{}
-	pw := newPWEnvWith(t, func(d *api.AuthDeps) {
+	pw := newPWEnvWith(t, func(d *api.Deps) {
 		sup := service.NewSupervisor(d.DB)
 		// 生产里这步在 cmd/litepanel 的 wireServices（装配归装配、路由归路由）。
 		sup.OnEvent(api.BroadcastServiceEvent(d.Hub))

@@ -51,7 +51,7 @@ func setUpUpload(t *testing.T) *uploadHarness {
 	}
 	root := filepath.Join(real, ".lp-upload")
 	uh := &uploadHarness{t: t, dir: dir, root: root}
-	uh.h = newHarnessWith(t, func(d *api.AuthDeps) {
+	uh.h = newHarnessWith(t, func(d *api.Deps) {
 		d.Files = filemgr.NewService(filemgr.Options{
 			ProcDir: "/proc", UploadRoot: root,
 			// 小限值：让"超上限"这条路径能在毫秒级测到，不必真造 1GB。
@@ -66,7 +66,6 @@ func setUpUpload(t *testing.T) *uploadHarness {
 func (u *uploadHarness) raw(method, path string, headers map[string]string, body io.Reader) *http.Response {
 	u.t.Helper()
 	req := httptest.NewRequest(method, path, body)
-	req.Header.Set("X-Requested-With", csrf)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -560,8 +559,8 @@ func TestUploadAbortAfterDone(t *testing.T) {
 // 而"未知归 500"是排查远程故障时唯一能看到原始文本的地方。
 func TestUploadUnknownErrorMapsTo500(t *testing.T) {
 	boom := errors.New("某种没见过的内核错误")
-	h := newHarnessWith(t, func(d *api.AuthDeps) { d.Files = stubFiles{boom} })
-	res := h.do(http.MethodGet, "/api/fs/upload/x/status", true, "", "", "")
+	h := newHarnessWith(t, func(d *api.Deps) { d.Files = stubFiles{boom} })
+	res := h.do(http.MethodGet, "/api/fs/upload/x/status", "", "")
 	if res.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("未知错误应 500, got %d %s", res.StatusCode, readBody(t, res))
 	}
@@ -586,8 +585,7 @@ func TestUploadReturns501WithoutFiles(t *testing.T) {
 		{http.MethodDelete, "/api/fs/upload/x"},
 	} {
 		req := httptest.NewRequest(r.method, r.path, nil)
-		req.Header.Set("X-Requested-With", csrf)
-		w := httptest.NewRecorder()
+			w := httptest.NewRecorder()
 		h.handler.ServeHTTP(w, req)
 		if w.Result().StatusCode != http.StatusNotImplemented {
 			t.Errorf("%s %s 未装配时应 501, got %d", r.method, r.path, w.Result().StatusCode)

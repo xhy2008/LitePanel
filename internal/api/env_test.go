@@ -14,7 +14,7 @@ import (
 	"litepanel/internal/store"
 )
 
-// pwEnv 是一套"真路由 + 真 DB"的测试底座。名字是历史遗留（曾有密码流程）。
+// pwEnv 是一套"真路由 + 真 DB"的测试底座。
 type pwEnv struct {
 	t      *testing.T
 	db     *store.DB
@@ -32,12 +32,12 @@ func openDB(t *testing.T) *store.DB {
 	return db
 }
 
-// newPWEnvWith 允许调用方往 AuthDeps 里追加依赖（如 Metrics）。
-// 所有测试都走同一份真实 AuthDeps 装配，免得测试桩与真实装配漂移。
-func newPWEnvWith(t *testing.T, mutate func(*api.AuthDeps)) *pwEnv {
+// newPWEnvWith 允许调用方往 Deps 里追加依赖（如 Metrics）。
+// 所有测试都走同一份真实 Deps 装配，免得测试桩与真实装配漂移。
+func newPWEnvWith(t *testing.T, mutate func(*api.Deps)) *pwEnv {
 	t.Helper()
 	db := openDB(t)
-	deps := api.AuthDeps{DB: db}
+	deps := api.Deps{DB: db}
 	if mutate != nil {
 		mutate(&deps)
 	}

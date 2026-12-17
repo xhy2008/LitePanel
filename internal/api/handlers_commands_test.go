@@ -131,7 +131,7 @@ func (f *fakeCommands) Busy(_ context.Context, ids []int64) (map[int64]quickcmd.
 
 func newCmdEnv(t *testing.T, c api.Commands) *pwEnv {
 	t.Helper()
-	return newPWEnvWith(t, func(d *api.AuthDeps) { d.Commands = c })
+	return newPWEnvWith(t, func(d *api.Deps) { d.Commands = c })
 }
 
 func (e *pwEnv) cmd(method, path, body string) (int, map[string]any) {

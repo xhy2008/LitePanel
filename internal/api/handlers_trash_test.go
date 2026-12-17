@@ -40,7 +40,7 @@ func setUpTrash(t *testing.T) *trashHarness {
 		t.Fatal(err)
 	}
 	h := &trashHarness{disk: disk}
-	h.harness = newHarnessWith(t, func(d *api.AuthDeps) {
+	h.harness = newHarnessWith(t, func(d *api.Deps) {
 		// 删除从同步改走队列之后，这个夹具也要带上库与 worker 池：
 		// 回收站的行为（进栈/还原/整批拒绝）现在发生在任务执行里，
 		// 没有池就没人执行，测试只能验到"受理"。
@@ -69,7 +69,7 @@ func setUpTrash(t *testing.T) *trashHarness {
 // filesHarness 也是这么包一层的）。
 func (h *trashHarness) get(q string) *http.Response {
 	h.t.Helper()
-	return h.do("GET", q, true, "", "", "")
+	return h.do("GET", q, "", "")
 }
 
 func (h *trashHarness) mk(t *testing.T, rel, body string) string {
@@ -86,13 +86,13 @@ func (h *trashHarness) mk(t *testing.T, rel, body string) string {
 
 func (h *trashHarness) postJSON(path, body string) *http.Response {
 	h.t.Helper()
-	return h.do("POST", path, true, csrf, body, "")
+	return h.do("POST", path, body, "")
 }
 
 // httpDel 是真正的 HTTP DELETE（用于永久删除条目）。
 func (h *trashHarness) httpDel(path string) *http.Response {
 	h.t.Helper()
-	return h.do("DELETE", path, true, csrf, "", "")
+	return h.do("DELETE", path, "", "")
 }
 
 // trash 把一个路径删进回收站并**等任务落地**。
@@ -441,7 +441,7 @@ func TestTrashEndpointsNotWired(t *testing.T) {
 		{"POST", "/api/fs/trash/empty?confirm=1"},
 		{"POST", "/api/fs/delete"},
 	} {
-		res := h.do(r.method, r.path, true, csrf, `{}`, "")
+		res := h.do(r.method, r.path, `{}`, "")
 		res.Body.Close()
 		if res.StatusCode != http.StatusNotImplemented {
 			t.Errorf("%s %s 未装配应 501, got %d", r.method, r.path, res.StatusCode)
@@ -496,7 +496,7 @@ func TestDeleteTrashUnwritableMapsToCode(t *testing.T) {
 	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := newHarnessWith(t, func(d *api.AuthDeps) {
+	h := newHarnessWith(t, func(d *api.Deps) {
 		svc := filemgr.NewService(filemgr.Options{
 			ProcDir:        "/proc",
 			DB:             d.DB, // 受理要落库
@@ -512,7 +512,7 @@ func TestDeleteTrashUnwritableMapsToCode(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(disk, 0o755) })
 
-	res := h.do("POST", "/api/fs/delete", true, csrf, `{"paths":[`+jq(p)+`]}`, "")
+	res := h.do("POST", "/api/fs/delete", `{"paths":[`+jq(p)+`]}`, "")
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusInternalServerError {
 		t.Errorf("盘根不可写不该报 500（那是「面板坏了」的意思）, got %d", res.StatusCode)
@@ -530,13 +530,13 @@ func TestDeleteTrashUnwritableMapsToCode(t *testing.T) {
 // 早就映射了 499（同 handlers_upload.go），文件操作这边漏了：面板没坏，
 // 是客户端自己走的，这个区分是反代日志与告警唯一能看出真相的地方。
 func TestDeleteCanceledMapsToClientGone(t *testing.T) {
-	h := newHarnessWith(t, func(d *api.AuthDeps) {
+	h := newHarnessWith(t, func(d *api.Deps) {
 		// 走队列之后，受理阶段唯一会拿到 context.Canceled 的地方是落库
 		// 那一步（CreateJob 用的是 r.Context()），所以替身换成分支上真正
 		// 被调用的 Jobs。
 		d.Jobs = stubJobs{fmt.Errorf("写入任务: %w", context.Canceled)}
 	})
-	res := h.do("POST", "/api/fs/delete", true, csrf, `{"paths":["/data/a"]}`, "")
+	res := h.do("POST", "/api/fs/delete", `{"paths":["/data/a"]}`, "")
 	defer res.Body.Close()
 	if res.StatusCode != 499 {
 		t.Errorf("客户端断开应 499（与上传同一映射）, got %d", res.StatusCode)

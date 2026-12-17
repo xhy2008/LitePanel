@@ -31,7 +31,7 @@ import (
 //
 // 必须取回来而不是另造一个：本轮改动最容易犯的错就是"测试里 new 一个起了
 // 池、装配层里另一个没起" —— 那种测试测的是夹具本身，生产照旧是死的。
-func wiredFileService(t testing.TB, deps *api.AuthDeps) *filemgr.Service {
+func wiredFileService(t testing.TB, deps *api.Deps) *filemgr.Service {
 	t.Helper()
 	svc, ok := deps.Files.(*filemgr.Service)
 	if !ok {

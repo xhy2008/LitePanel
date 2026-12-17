@@ -11,23 +11,14 @@ import (
 	"litepanel/internal/settings"
 )
 
-// 设置接口直接跑在真实 settings.Store 上（不 mock）：这张表与 auth 共用，
-// password_hash 就躺在同一张 settings 表里。用假 store 测"不泄露"永远为真，
-// 只有真表 + 真密码才能证明注册表白名单真的挡住了它。
+// 设置接口直接跑在真实 settings.Store 上（不 mock）：用假 store 测"不泄露"
+// 永远为真，只有真表 + 库里真有非注册键才能证明白名单真的挡住了它。
 
 func newSetEnv(t *testing.T, apply api.SettingsApply) *pwEnv {
 	t.Helper()
-	return newPWEnvWith(t, func(d *api.AuthDeps) {
+	return newPWEnvWith(t, func(d *api.Deps) {
 		d.Settings = settings.NewStore(d.DB, nil, nil)
 		d.SettingsApply = apply
-		// 设置接口受"必须先改初始密码"的闸门管（那是中间件对**所有**非白名单
-		// 路径的正确行为，见 TestMustChangePasswordBlocksOtherAPI）。这里要测
-		// 的是闸门之后的事，所以直接清掉标记而不是每次改密。
-		if _, err := d.DB.SqlDB().Exec(
-			`UPDATE settings SET value='0' WHERE key='must_change_password'`,
-		); err != nil {
-			t.Fatalf("清除强制改密标记失败: %v", err)
-		}
 	})
 }
 

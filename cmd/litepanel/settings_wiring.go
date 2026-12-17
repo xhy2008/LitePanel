@@ -49,8 +49,8 @@ type settingsTargets struct {
 // 逐项读期间用户又改了一次的话，推下去的就是半新半旧的组合，而那种状态
 // 事后无法从日志里复原。
 //
-// 返回的错误是**第一个**失败项。不中断后续项：会话有效期写失败不该连累
-// 回收站策略也推不下去 —— 能生效的尽量生效，界面上如实报告哪一项没成。
+// 返回的错误是**第一个**失败项。不中断后续项：回收站策略写失败不该连累
+// 采样间隔也推不下去 —— 能生效的尽量生效，界面上如实报告哪一项没成。
 func applySettings(ctx context.Context, store *settings.Store, t settingsTargets) error {
 	sn, err := store.Load(ctx)
 	if err != nil {
@@ -176,7 +176,7 @@ func positiveOrEmpty(n int) string {
 // 而 aria2 客户端有 10s 超时 —— 同步跑的话 aria2 掉线会把面板启动拖慢 10
 // 秒。"面板起来了而下载稍后跟上"是用户可以接受的状态；"面板整个起不来"
 // 不是（与下载启动对账同一个取舍，见 download_wiring.go 头注）。
-func wireSettings(deps *api.AuthDeps, db *store.DB, cfg config.Config,
+func wireSettings(deps *api.Deps, db *store.DB, cfg config.Config,
 	col *metrics.Collector, sup *service.Supervisor) {
 	store := settings.NewStore(db, settingsDefaultsFromConfig(cfg), nil)
 	deps.Settings = store

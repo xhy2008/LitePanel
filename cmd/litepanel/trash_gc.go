@@ -32,7 +32,7 @@ const trashJanitorInterval = time.Hour
 // 看起来完全正常（它们确实还在保留期内，只是那个期限永远到不了）。
 // trash_retain_days 也会跟着变成摆设：改它没有任何可见后果。所以它必须
 // 自己报告在不在跑。
-func startTrashJanitor(ctx context.Context, deps api.AuthDeps, interval time.Duration) bool {
+func startTrashJanitor(ctx context.Context, deps api.Deps, interval time.Duration) bool {
 	j, ok := deps.Files.(trashJanitor)
 	if !ok || deps.Files == nil {
 		logx.Info("回收站过期清理未接：超过保留期的条目不会自动永久删除")

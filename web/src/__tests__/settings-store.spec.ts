@@ -7,14 +7,14 @@ import type { SettingItem, SettingGroup } from '../api/settings';
 // 与后端 settingItem 的 JSON tag 对齐（前端不做 camelCase 转换）。
 function item(over: Partial<SettingItem> = {}): SettingItem {
   return {
-    key: 'login_max_fails',
-    group: 'auth',
+    key: 'aria2_split',
+    group: 'download',
     kind: 'int',
-    label: '登录失败锁定阈值',
-    unit: '次',
-    min: 3,
-    max: 100,
-    value: 5,
+    label: '单任务分片数',
+    unit: '片',
+    min: 1,
+    max: 64,
+    value: 8,
     valid: true,
     set: true,
     overridden: false,
@@ -47,7 +47,7 @@ function boot(items: SettingItem[], opts: { putFails?: unknown } = {}) {
       lastPut = body;
       return putResp;
     }),
-    post: vi.fn(async () => ({ ok: true, reauth_required: true })),
+    post: vi.fn(async () => ({ ok: true })),
     patch: vi.fn(async () => ({})),
     del: vi.fn(async () => ({})),
   };
@@ -62,7 +62,7 @@ beforeEach(() => {
 
 describe('settings store', () => {
   it('load 填充 items 并清 dirty', async () => {
-    boot([item(), item({ key: 'session_ttl_days', group: 'auth', value: 30 })]);
+    boot([item(), item({ key: 'term_history_limit', group: 'terminal', value: 30 })]);
     const s = useSettingsStore();
     await s.load();
     expect(s.items).toHaveLength(2);
@@ -74,22 +74,22 @@ describe('settings store', () => {
     boot([item()]);
     const s = useSettingsStore();
     await s.load();
-    s.edit('login_max_fails', 9);
+    s.edit('aria2_split', 9);
     expect(s.dirtyCount).toBe(1);
-    expect(s.display('login_max_fails')).toBe(9);
+    expect(s.display('aria2_split')).toBe(9);
     // 改回服务器值：草稿标记应自动撤掉（否则保存按钮灰不掉）。
-    s.edit('login_max_fails', 5);
+    s.edit('aria2_split', 8);
     expect(s.dirtyCount).toBe(0);
   });
 
   it('save 只发改过的项，不发全量', async () => {
     putResp = { ok: true, applied: true, groups: toGroups([item({ value: 9 })]) };
-    boot([item(), item({ key: 'session_ttl_days...', value: 30 })]);
+    boot([item(), item({ key: 'term_history_limit', value: 30 })]);
     const s = useSettingsStore();
     await s.load();
-    s.edit('login_max_fails', 9);
+    s.edit('aria2_split', 9);
     await s.save();
-    expect(lastPut).toEqual({ login_max_fails: 9 });
+    expect(lastPut).toEqual({ aria2_split: 9 });
   });
 
   it('save 成功后用返回的 groups 覆盖本地并清 dirty', async () => {
@@ -101,7 +101,7 @@ describe('settings store', () => {
     boot([item()]);
     const s = useSettingsStore();
     await s.load();
-    s.edit('login_max_fails', 9);
+    s.edit('aria2_split', 9);
     await s.save();
     expect(s.dirtyCount).toBe(0);
     expect(s.items[0].value).toBe(9);
@@ -118,7 +118,7 @@ describe('settings store', () => {
     boot([item()]);
     const s = useSettingsStore();
     await s.load();
-    s.edit('login_max_fails', 7);
+    s.edit('aria2_split', 7);
     await s.save();
     expect(s.notice).toContain('aria2 拒绝了选项');
   });
@@ -150,7 +150,7 @@ describe('settings store', () => {
     const api = boot([item()], { putFails: { message: '后端 500' } });
     const s = useSettingsStore();
     await s.load();
-    s.edit('login_max_fails', 8);
+    s.edit('aria2_split', 9);
     const ok = await s.save();
     expect(ok).toBe(false);
     expect(s.error).toContain('后端 500');

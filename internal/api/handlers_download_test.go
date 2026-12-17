@@ -97,7 +97,7 @@ var _ api.Downloads = (*fakeDL)(nil)
 
 func setUpDL(t *testing.T, f *fakeDL) *harness {
 	t.Helper()
-	return newHarnessWith(t, func(d *api.AuthDeps) { d.Downloads = f })
+	return newHarnessWith(t, func(d *api.Deps) { d.Downloads = f })
 }
 
 func (h *harness) dlGet(path string) *http.Response {
@@ -107,7 +107,7 @@ func (h *harness) dlGet(path string) *http.Response {
 
 func (h *harness) dlDo(method, path, body string) *http.Response {
 	h.t.Helper()
-	return h.do(method, path, true, "litepanel", body, "127.0.0.1")
+	return h.do(method, path, body, "127.0.0.1")
 }
 
 func dlBody(t *testing.T, resp *http.Response) map[string]any {
@@ -161,7 +161,7 @@ func (h *harness) dlDoOrGet(method, path, body string) *http.Response {
 	if method == http.MethodGet {
 		return h.get(path)
 	}
-	return h.do(method, path, true, "litepanel", body, "127.0.0.1")
+	return h.do(method, path, body, "127.0.0.1")
 }
 
 // 未登录时下载端点也要 401（而不是先撞上 501 泄露"这个面板没接 aria2"）。

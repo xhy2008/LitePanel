@@ -57,7 +57,7 @@ func setUpJobs(t *testing.T) *jobsHarness {
 	}
 	t.Cleanup(func() { db.Close() })
 	h := &jobsHarness{disk: disk, db: db}
-	h.harness = newHarnessWith(t, func(d *api.AuthDeps) {
+	h.harness = newHarnessWith(t, func(d *api.Deps) {
 		// 注意**没有** SameFS/JobConcurrency 之类：起了池就没法验"受理时
 		// 还没执行"。这里只要库和路径解析。
 		svc := filemgr.NewService(filemgr.Options{
@@ -93,17 +93,17 @@ func (h *jobsHarness) mk(rel, body string) string {
 
 func (h *jobsHarness) post(path, body string) *http.Response {
 	h.t.Helper()
-	return h.do("POST", path, true, csrf, body, "")
+	return h.do("POST", path, body, "")
 }
 
 func (h *jobsHarness) get(path string) *http.Response {
 	h.t.Helper()
-	return h.do("GET", path, true, csrf, "", "")
+	return h.do("GET", path, "", "")
 }
 
 func (h *jobsHarness) del(path string) *http.Response {
 	h.t.Helper()
-	return h.do("DELETE", path, true, csrf, "", "")
+	return h.do("DELETE", path, "", "")
 }
 
 // jobResp 是 POST /fs/jobs 的响应体。
@@ -445,7 +445,7 @@ func TestJobsEndpointsNotWired(t *testing.T) {
 		{"GET", "/api/fs/jobs"},
 		{"DELETE", "/api/fs/jobs/1"},
 	} {
-		res := h.do(r.method, r.path, true, csrf, `{}`, "")
+		res := h.do(r.method, r.path, `{}`, "")
 		res.Body.Close()
 		if res.StatusCode != http.StatusNotImplemented {
 			t.Errorf("%s %s 未装配应 501, got %d", r.method, r.path, res.StatusCode)

@@ -65,6 +65,6 @@ export const GROUP_LABELS: Record<string, string> = {
   download: '下载',
 };
 
-// 分组在页面上的先后（锚点导航顺序）。未知分组排最后（视图按此排序，
-// 与后端返回顺序解耦，两边不会因顺序假设不同而错位）。
+// 分组在页面上的先后（锚点导航顺序）。未知分组排最后（settings store 按此
+// 排序，与后端返回顺序解耦，两边不会因顺序假设不同而错位）。
 export const GROUP_ORDER = ['dashboard', 'files', 'services', 'terminal', 'download'];

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { routes } from '../router';
 
 // M1-T1 时这里挂载的是 "LitePanel" 占位骨架；M1-T8 起根组件变为出口路由，
-// 骨架断言随之演进为路由表断言（5 个 tab + 登录页 + 外壳）。
+// 骨架断言随之演进为路由表断言（5 个 tab + 外壳）。
 describe('路由表', () => {
   const shell = routes.find((r) => r.path === '/');
   const children = shell?.children ?? [];

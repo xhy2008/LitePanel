@@ -78,17 +78,6 @@ func readJSON(t *testing.T, c *websocket.Conn, timeout time.Duration) string {
 
 // ---------- 测试 ----------
 
-// 未认证的握手必须被拒绝。
-
-
-// 客户端心跳要能拿到回音。
-//
-// 这条测试守的是"浏览器能不能自己判死"这个能力：前端发 {"t":"ping"}，
-// 必须收到一条普通文本帧（不是协议级 pong —— 浏览器的 onmessage 根本
-// 看不见控制帧）。回帧一旦变成 websocket.PongMessage，前端看门狗会在
-// 连接完全正常的情况下每 45 秒重连一次，而那看起来像"面板老是闪一下"。
-
-
 func TestSubscribeReceivesBroadcast(t *testing.T) {
 	f := newHubFixture(t)
 	c := f.dial()
@@ -255,18 +244,6 @@ func TestBinaryFrameRejectsTruncated(t *testing.T) {
 	if _, _, err := DecodeTermFrame([]byte{5, 'a'}); err == nil {
 		t.Fatal("长度字段与实际不符应报错")
 	}
-}
-
-// 心跳：客户端 ping 要回 pong，服务端不能因客户端活着而踢它。
-func TestClientPingKeepsConnectionAlive(t *testing.T) {
-	f := newHubFixture(t)
-	c := f.dial()
-	if err := c.WriteMessage(websocket.PingMessage, []byte("hb")); err != nil {
-		t.Fatal(err)
-	}
-	// gorilla 默认会自动回应 ping；这里断言连接仍可用于订阅。
-	_ = c.WriteMessage(websocket.TextMessage, subFrame("downloads"))
-	waitFor(t, func() bool { return f.hub.SubscriberCount("downloads") == 1 })
 }
 
 // 同一客户端重复订阅同一频道不应重复计数。

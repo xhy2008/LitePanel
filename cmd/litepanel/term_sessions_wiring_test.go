@@ -27,7 +27,6 @@ func TestTerminalSessionsAreWired(t *testing.T) {
 	srv := newTestServer(t, deps)
 	call := func(method, path, body string) (int, string) {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Header.Set("X-Requested-With", "litepanel")
 		rec := httptest.NewRecorder()
 		srv.Config.Handler.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()

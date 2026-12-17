@@ -10,7 +10,7 @@ import type { Snapshot } from '../../api/metrics';
 
 // 实时仪表面板：4 个环形仪表 + 磁盘条。
 // 规格取自 UI原型-电脑版-v3 的 .ggrid/.gcell（128px 窄栏里纵向堆叠），
-// 右栏与登录页共用同一份 —— 两处各写一遍 unavailable/reason 组合必然漂移。
+// 右栏与手机顶栏共用同一份数据源 —— 两处各写一遍 unavailable/reason 组合必然漂移。
 //
 // 四个环：CPU（下方带温度）、内存、功耗（整机）、显存（下方带显卡温度）。
 // GPU 利用率不在展示之列，理由见 api/metrics.ts 里 GpuStat 的注释。

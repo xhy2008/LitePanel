@@ -93,7 +93,7 @@ func TestStartUploadJanitorStops(t *testing.T) {
 	cancel()
 	// 给 tick 一点时间：退出后不该再有清理动作，也不该 panic
 	time.Sleep(20 * time.Millisecond)
-	var d api.AuthDeps = deps
+	var d api.Deps = deps
 	_ = d
 }
 

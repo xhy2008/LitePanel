@@ -17,15 +17,10 @@ type stubProber struct {
 
 func (s *stubProber) Health() terminal.Health { s.calls++; return s.h }
 
-// newTermEnv 走完整的真实流程：初始密码 → 登录 → 改密 → 重新登录。
-//
-// 必须真的把"强制改密"状态摘掉：新库的 must_change_password=1 会让本接口被
-// 中间件挡成 403，测试意图就全埋在状态处理里了。走真实登录/改密链路而不是
-// 直接改 DB 标志位 —— 这条链路一旦变化这里立刻红（测试桩与真实装配漂移是
-// M1 冻结事故的成因）。
+// newTermEnv 走真实的 api.Deps 装配（接口无鉴权，不用登录）。
 func newTermEnv(t *testing.T, p api.TermProber) *pwEnv {
 	t.Helper()
-	return newPWEnvWith(t, func(d *api.AuthDeps) { d.Term = p })
+	return newPWEnvWith(t, func(d *api.Deps) { d.Term = p })
 }
 
 func (e *pwEnv) termHealth() (int, map[string]any) {

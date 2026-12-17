@@ -12,13 +12,11 @@ cd "$(dirname "$0")/.."
 CFG="${CFG:-dev/t6.toml}"
 API="${API:-http://127.0.0.1:18080}"
 H1='Content-Type: application/json'
-H2='X-Requested-With: litepanel'
-PASS='Smoke-Test-2026!'
 LOG="${LOG:-dev/t7.log}"
 
 up() { curl -s -o /dev/null "$1"; }
 
-# 自己拉起面板：否则脚本会死在"登录失败"上，而真正的原因是面板没起。
+# 自己拉起面板：否则脚本会死在后面的请求上，而真正的原因是面板没起。
 if ! up "$API/"; then
   echo "- 面板未运行，拉起"
   (setsid ./litepanel --config "$CFG" >> "$LOG" 2>&1 &)
@@ -29,41 +27,8 @@ if ! up "$API/"; then
   up "$API/" || { echo "FAIL 面板起不来，见 $LOG"; exit 1; }
 fi
 
-# token 从 Set-Cookie 响应头取。不用 -w '%{cookie}'：那要 curl 8.x，
-# 旧版会报 unknown --write-out variable，于是这里静默拿到空 token，
-# 后面每个断言都因为"未登录"而红，看不出真正原因。
-tok() {
-  local p="${1:-$PASS}"
-  curl -s -D - -o /dev/null -X POST "$API/api/login" -H "$H1" -H "$H2" \
-    -d "{\"password\":\"$p\"}" \
-    | tr -d '\r' \
-    | sed -n 's/^[Ss]et-[Cc]ookie:[[:space:]]*lp_session=\([^;]*\).*/\1/p' \
-    | head -1
-}
-
-login() {
-  TOKEN=$(tok)
-  [ -n "$TOKEN" ] && return 0
-  # 登录不上有两种原因，排查方向完全不同：还挂着一次性初始密码，
-  # 或者改过密但 PASS 不对。/api/me 不要求认证就报 must_change_password。
-  if curl -s -H "$H2" "$API/api/me" | grep -q '"must_change_password":true'; then
-    echo "- 还挂着初始密码，用启动日志里的一次性密码改掉"
-    OTP=$(grep -oE '一次性初始密码[^：]*：.*' "$LOG" | tail -1 | sed 's/.*：//')
-    [ -n "$OTP" ] || { echo "FAIL 日志里找不到一次性密码"; exit 1; }
-    TOKEN=$(tok "$OTP")
-    [ -n "$TOKEN" ] || { echo "FAIL 用一次性密码也登不上"; exit 1; }
-    # 改密会吊销全部会话（M7-T5），所以改完要重新登录
-    curl -s -o /dev/null -b "lp_session=$TOKEN" -X POST "$API/api/password" \
-      -H "$H1" -H "$H2" -d "{\"old\":\"$OTP\",\"new\":\"$PASS\"}"
-    TOKEN=$(tok)
-  fi
-  [ -n "$TOKEN" ] || { echo "FAIL 登录失败（密码不对？面板没起？）"; exit 1; }
-}
-
-api() { curl -s -b "lp_session=$TOKEN" -H "$H2" "$@"; }
-
-login
-echo "OK 登录"
+# 面板不鉴权：不需要 cookie / CSRF 头。
+api() { curl -s -H "$H1" "$@"; }
 
 SID=$(api -X POST "$API/api/term/sessions" -H "$H1" -d '{"title":"重启验证"}' \
   | tr ',' '\n' | sed -n 's/.*"id":\([0-9]*\).*/\1/p' | head -1)
@@ -99,7 +64,6 @@ echo "OK 面板不在时任务继续跑（$BEFORE → $AFTER 行）"
 (setsid ./litepanel --config "$CFG" >> "$LOG" 2>&1 &)
 for _ in 1 2 3 4 5 6 7 8 9 10; do up "$API/" && break; sleep 1; done
 up "$API/" || { echo "FAIL 重启后面板没起来，见 $LOG"; exit 1; }
-login
 
 LIST=$(api "$API/api/term/sessions")
 # 只锺定 "id":<SID> 这一个字段（带上逗号排除 12 命中 123）。
@@ -116,8 +80,8 @@ case "$LIST" in
 esac
 
 # 新进程里 WS 必须还能收发：Go 冒烟脚本对刚重启的进程重走一遍
-# 登录 → 建会话 → WS 收发 → 双设备同步。
-if go run tools/smoke/main.go "$PASS"; then
+# 建会话 → WS 收发 → 双设备同步。
+if go run tools/smoke/main.go; then
   echo "OK 重启后 WS 链路正常"
 else
   echo "FAIL 重启后 WS 链路不通"; exit 1

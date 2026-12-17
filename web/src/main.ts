@@ -6,13 +6,13 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/dialog.css';
 import { setApi } from './api/inject';
-import { api as makeApi } from './api/http';
+import { createApi } from './api/http';
 import { mountApp } from './boot';
 
 function bootstrap() {
   const app = createApp(App);
   app.use(pinia);
-  setApi(makeApi());
+  setApi(createApi({ fetch: globalThis.fetch.bind(globalThis) }));
   app.use(makeRouter());
   app.mount('#app');
   // 告知内联看门狗：启动真正走完了，不要再报挂起。

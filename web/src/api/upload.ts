@@ -259,11 +259,8 @@ async function putChunk(
   // 选的。代价是不能用 api.post()（它固定 JSON 编码），只能直接 fetch。
   const res = await fetcher(`/api/fs/upload`, {
     method: 'POST',
-    // 写操作必须带 CSRF 头，与 http.ts 里同一个约定；漏了会 403，
-    // 而 403 在上传里表现为"每个文件都传不上去"。
     headers: {
       'Content-Type': 'application/octet-stream',
-      'X-Requested-With': 'litepanel',
       'X-Upload-Id': id,
       'X-Chunk-Index': String(idx),
     },

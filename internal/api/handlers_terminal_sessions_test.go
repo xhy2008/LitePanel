@@ -99,7 +99,7 @@ func (s *stubSess) Reconcile(ctx context.Context) error {
 
 func newTermAPIEnv(t *testing.T, sm api.TermSessions) *pwEnv {
 	t.Helper()
-	return newPWEnvWith(t, func(d *api.AuthDeps) {
+	return newPWEnvWith(t, func(d *api.Deps) {
 		d.TermSessions = sm
 	})
 }
@@ -290,7 +290,7 @@ func TestTermSessionsListErrorIs5xx(t *testing.T) {
 // 后者会被前端渲染成"你的服务器上没有任何终端会话"。
 //
 func TestTermSessionsNotWiredIs501(t *testing.T) {
-	e := newPWEnvWith(t, func(d *api.AuthDeps) { /* TermSessions 故意留空 */ })
+	e := newPWEnvWith(t, func(d *api.Deps) { /* TermSessions 故意留空 */ })
 
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/term/sessions"},

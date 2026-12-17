@@ -235,7 +235,7 @@ type terminalWiring struct {
 // wireTerminal 装配整个终端模块。
 //
 // 会话 CRUD 走 REST（buildDeps 里赋 deps.TermSessions），按键/输出走 WS
-// （桥接直接挂在 hub 上）—— 两条路互不依赖，所以桥接不进 AuthDeps：
+// （桥接直接挂在 hub 上）—— 两条路互不依赖，所以桥接不进 Deps：
 // 它是 WS 侧的组件，塞进 HTTP 依赖里只会让人以为有个"终端桥接 API"。
 //
 // 顺序有讲究：先建 Manager（它要在开始服务前把 hub 的前缀回调登记好），
@@ -290,10 +290,10 @@ func bootServices(ctx context.Context, sup *service.Supervisor, db *store.DB) er
 }
 
 // buildDeps 装配路由依赖。抽成函数是为了让安全参数与 -debug 连线可测。
-func buildDeps(db *store.DB, cfg config.Config, hub *ws.Hub, debug bool, logw io.Writer) api.AuthDeps {
+func buildDeps(db *store.DB, cfg config.Config, hub *ws.Hub, debug bool, logw io.Writer) api.Deps {
 	files := newFileService(db, cfg, hub)
 	downloads := newDownloadService(db, cfg, hub)
-	return api.AuthDeps{
+	return api.Deps{
 		DB:        db,
 		Hub:       hub,
 		Debug:     debug,

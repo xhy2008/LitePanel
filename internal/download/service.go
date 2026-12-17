@@ -498,7 +498,7 @@ func (s *Service) ApplyGlobalMaxConcurrent(ctx context.Context, n int) error {
 	}
 	// 类型断言而不是把 ChangeGlobalOption 加进 aria2 接口：接口是给 Service
 	// 自己用的能力面，而这个方法只有装配层用。加进接口会逼所有测试替身
-	// 补一个它们不关心的方法（api 层的接口拆分吃过同样的亏，见 AuthDeps
+	// 补一个它们不关心的方法（api 层的接口拆分吃过同样的亏，见 Deps
 	// 的 Files/Jobs 注释）。
 	opt, ok := s.a2.(interface {
 		ChangeGlobalOption(context.Context, map[string]string) error

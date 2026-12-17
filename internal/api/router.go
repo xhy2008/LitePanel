@@ -15,8 +15,8 @@ import (
 	"litepanel/internal/ws"
 )
 
-// AuthDeps 是路由依赖（名字是历史遗留：现在没有任何鉴权，只有装配件）。
-type AuthDeps struct {
+// Deps 是路由依赖（名字是历史遗留：现在没有任何鉴权，只有装配件）。
+type Deps struct {
 	DB *store.DB
 	// Hub 是 WS 推送中专用的 hub；nil 时不挂 /ws。
 	Hub *ws.Hub
@@ -74,7 +74,7 @@ type AuthDeps struct {
 }
 
 // NewRouter 返回面板根路由。static 为 nil 时不挂载前端（便于 API 测试）。
-func NewRouter(static fs.FS, deps AuthDeps) chi.Router {
+func NewRouter(static fs.FS, deps Deps) chi.Router {
 	r := chi.NewRouter()
 
 	// logx.Enabled 是构建期常量：发布构建里这个分支连同 accessLog、
@@ -162,7 +162,7 @@ func NewRouter(static fs.FS, deps AuthDeps) chi.Router {
 			a.Post("/fs/jobs/{id}/retry", handleFSJobRetry(deps.Jobs))
 		}
 		// 下载（设计 751–760）。aria2 的 RPC 地址与密钥由 M7-T5 的设置热重载
-		// 提供，这里只依赖注入进来的实例；未注入时整套端点 501（见 AuthDeps
+		// 提供，这里只依赖注入进来的实例；未注入时整套端点 501（见 Deps
 		// 的字段注释：为什么不是 503）。
 		if deps.Settings != nil {
 			a.Get("/settings", handleSettingsGet(deps.Settings))

@@ -8,14 +8,14 @@ import type { SettingItem, SettingGroup } from '../api/settings';
 
 function item(over: Partial<SettingItem> = {}): SettingItem {
   return {
-    key: 'login_max_fails',
-    group: 'auth',
+    key: 'aria2_split',
+    group: 'download',
     kind: 'int',
-    label: '登录失败锁定阈值',
-    unit: '次',
-    min: 3,
-    max: 100,
-    value: 5,
+    label: '单任务分片数',
+    unit: '片',
+    min: 1,
+    max: 64,
+    value: 8,
     valid: true,
     set: true,
     overridden: false,
@@ -52,7 +52,7 @@ function boot(items: SettingItem[]) {
       lastPut = b;
       return putResp;
     }),
-    post: vi.fn(async () => ({ ok: true, reauth_required: true })),
+    post: vi.fn(async () => ({ ok: true })),
     patch: vi.fn(async () => ({})),
     del: vi.fn(async () => ({})),
   };
@@ -77,17 +77,17 @@ beforeEach(() => {
 describe('SettingsView', () => {
   it('渲染每项的标签，int 项是 number 输入且带上后端给的 min/max', async () => {
     const w = await render([item()]);
-    expect(w.text()).toContain('登录失败锁定阈值');
-    const input = w.find('#f-login_max_fails');
+    expect(w.text()).toContain('单任务分片数');
+    const input = w.find('#f-aria2_split');
     expect(input.attributes('type')).toBe('number');
-    expect(input.attributes('min')).toBe('3');
-    expect(input.attributes('max')).toBe('100');
+    expect(input.attributes('min')).toBe('1');
+    expect(input.attributes('max')).toBe('64');
   });
 
   it('改一项后出现保存条并显示改动数，未改动时不出现', async () => {
     const w = await render([item()]);
     expect(w.find('.st-bar').exists()).toBe(false);
-    await w.find('#f-login_max_fails').setValue('9');
+    await w.find('#f-aria2_split').setValue('9');
     expect(w.find('.st-bar').exists()).toBe(true);
     expect(w.find('.st-bar').text()).toContain('1 项未保存');
   });
@@ -96,12 +96,12 @@ describe('SettingsView', () => {
     putResp = { ok: true, applied: true, groups: toGroups([item({ value: 9 })]) };
     const w = await render([
       item(),
-      item({ key: 'session_ttl_days', label: '会话有效期', value: 30 }),
+      item({ key: 'term_history_limit', label: '回滚缓冲行数', value: 30 }),
     ]);
-    await w.find('#f-login_max_fails').setValue('9');
+    await w.find('#f-aria2_split').setValue('9');
     await w.find('.st-btn.primary').trigger('click');
     await flushPromises();
-    expect(lastPut).toEqual({ login_max_fails: 9 });
+    expect(lastPut).toEqual({ aria2_split: 9 });
   });
 
   it('枚举项渲染成下拉，选项来自后端的 enum', async () => {
@@ -137,7 +137,7 @@ describe('SettingsView', () => {
   it('applied:false 的提示原样显示后端原因', async () => {
     putResp = { ok: true, applied: false, reason: 'aria2 拒绝了选项', groups: toGroups([item()]) };
     const w = await render([item()]);
-    await w.find('#f-login_max_fails').setValue('7');
+    await w.find('#f-aria2_split').setValue('7');
     await w.find('.st-btn.primary').trigger('click');
     await flushPromises();
     expect(w.find('.st-notice').text()).toContain('aria2 拒绝了选项');
@@ -145,7 +145,7 @@ describe('SettingsView', () => {
 
   it('未知改动前保存条上的撤销能清掉 dirty', async () => {
     const w = await render([item()]);
-    await w.find('#f-login_max_fails').setValue('9');
+    await w.find('#f-aria2_split').setValue('9');
     expect(w.find('.st-bar').exists()).toBe(true);
     await w.find('.st-revert').trigger('click');
     expect(w.find('.st-bar').exists()).toBe(false);

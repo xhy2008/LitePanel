@@ -204,7 +204,7 @@ describe('attachMetrics', () => {
     stop2();
   });
   // 首屏快照失败不能拖垮整条管道。
-  // 真实场景：登录页上 snapshot 可能因瞬时故障失败，若不 catch 掉，
+  // 真实场景：首屏 snapshot 可能因瞬时故障失败，若不 catch 掉，
   // attachMetrics 直接 reject —— 调用方的 .then() 不执行、WS 也永不订阅，
   // 面板从此再不会更新，而且还会留下一个未处理的 promise rejection。
   it('首屏快照失败仍要建立 WS 订阅', async () => {

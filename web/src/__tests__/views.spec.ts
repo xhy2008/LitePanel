@@ -10,9 +10,8 @@ import { createApi } from '../api/http';
 // 五个标签页都必须能真正渲染进外壳（父路由无 component 后，
 // 这一步最容易悄悄失效）。
 async function visit(path: string) {
-  const location = { pathname: '/', search: '', assign: vi.fn() };
   const fetchMock = vi.fn(async () =>
-    new Response(JSON.stringify({ authenticated: true, must_change_password: false }), {
+    new Response(JSON.stringify({ ok: true }), {
       headers: { 'Content-Type': 'application/json' },
     }),
   ) as unknown as typeof globalThis.fetch;

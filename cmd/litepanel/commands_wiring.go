@@ -60,7 +60,7 @@ var _ api.Commands = commands{}
 // busy 窗口与注入器共用同一个值：quickcmd.DefaultBusyWindow（设置页将来
 // 改的是同一个配置项）。展示与注入必须读同一个窗口，否则标签说的和实际
 // 发生的会相反，所以这里只构造一个 Injector 给两侧用。
-func attachTerminalDeps(deps *api.AuthDeps, db *store.DB, tw *terminalWiring) {
+func attachTerminalDeps(deps *api.Deps, db *store.DB, tw *terminalWiring) {
 	deps.TermSessions = tw.Sessions
 	deps.Commands = commands{
 		db:  db,
