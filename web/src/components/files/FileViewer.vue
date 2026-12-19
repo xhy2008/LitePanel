@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import AppIcon from '../AppIcon.vue';
 import { Codemirror } from 'vue-codemirror';
 import { basicSetup } from 'codemirror';
@@ -21,11 +21,22 @@ import { downloadUrl, rawUrl, readText, writeText } from '../../api/files';
 // 以异步组件方式加载：只有用户真的点了"查看"才把编辑器和灯箱拉下来，
 // 不拖累文件页首屏。
 
-const props = defineProps<{
+export interface ViewerImage {
   path: string;
   name: string;
-  kind: 'image' | 'video' | 'audio' | 'text';
-}>();
+}
+
+const props = withDefaults(
+  defineProps<{
+    path: string;
+    name: string;
+    kind: 'image' | 'video' | 'audio' | 'text';
+    /** 当前目录里的图片列表（图片模式下左右切换用）；空时退化为单张。 */
+    images?: ViewerImage[];
+    imageIndex?: number;
+  }>(),
+  { images: () => [], imageIndex: 0 },
+);
 const emit = defineEmits<{ close: []; saved: [] }>();
 
 function messageOf(e: unknown): string {
@@ -129,20 +140,106 @@ function onKey(e: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', onKey);
+  window.addEventListener('keydown', onImageKey, true);
   if (props.kind === 'text') void loadText();
+  if (props.kind === 'image') void nextTick(startZoomWatch);
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey);
+  window.removeEventListener('keydown', onImageKey, true);
+  if (zoomObserver) zoomObserver.disconnect();
   if (noticeTimer) clearTimeout(noticeTimer);
 });
 
 // ---- 图片 / 视频 ----
 
-const imageSrc = computed(() => rawUrl(props.path));
-// 必须传数组：vue-easy-lightbox 的单个 Img 对象在当前版本不会触发加载。
-const imageImgs = computed(() => [{ src: imageSrc.value, title: props.name, alt: props.name }]);
 const mediaSrc = computed(() => rawUrl(props.path));
 const mediaError = ref(false);
+
+// 图片画廊：当前目录里所有图片，左右大幅滑动（或 PC 左右方向键）切上一张/
+// 下一张。列表由 FilesView 传进来；单张调用（测试/兜底）退化为只有自己。
+const imageList = computed<ViewerImage[]>(() =>
+  props.images && props.images.length ? props.images : [{ path: props.path, name: props.name }],
+);
+const imageImgs = computed(() =>
+  imageList.value.map((it) => ({ src: rawUrl(it.path), title: it.name, alt: it.name })),
+);
+const currentIndex = ref(props.imageIndex);
+watch(
+  () => props.imageIndex,
+  (v) => {
+    currentIndex.value = clampIndex(v ?? 0);
+  },
+);
+function clampIndex(i: number): number {
+  const max = Math.max(imageList.value.length - 1, 0);
+  if (!Number.isFinite(i)) return 0;
+  return Math.min(Math.max(Math.trunc(i), 0), max);
+}
+function goStep(delta: number) {
+  const next = currentIndex.value + delta;
+  if (next < 0 || next >= imageList.value.length) return;
+  currentIndex.value = next;
+}
+function onIndexChange(_old: number, next: number) {
+  currentIndex.value = clampIndex(next);
+}
+
+// 倍率判断与 moveDisabled 同步：
+// vue-easy-lightbox 的拖动/滑动共用一套状态 —— moveDisabled=false 时
+// 触摸拖动是"移动视角"（且不会触发它的切换）；moveDisabled=true 时
+// 不拖动、只按 swipeTolerance 判定横向切换。未放大时必须为 true（否则
+// 小幅滑动会把图片挪走），放大后改 false（滑动只看视角、不切换）。
+function isImageZoomed(): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.querySelector('.vel-img-wrapper') as HTMLElement | null;
+  const tr = el?.style?.transform || '';
+  const m = /scale\(([^,)]+)\)/.exec(tr);
+  return m ? parseFloat(m[1]) > 1.05 : false;
+}
+const zoomed = ref(false);
+let zoomObserver: MutationObserver | null = null;
+function refreshZoomed() {
+  const wasZoomed = zoomed.value;
+  const now = isImageZoomed();
+  zoomed.value = now;
+  // 从放大回到 1 倍时库只改 scale，不平移归零（双击/双指缩小的图片会
+  // 停在偏到一边的位置，之后滑动点不到图片）。点一下库自己的"适应
+  // 窗口"按钮（resize=scale 1 + top/left 0）把视角复位。
+  if (wasZoomed && !now) {
+    const btn = document.querySelector('.toolbar-btn__resize') as HTMLElement | null;
+    btn?.click();
+  }
+}
+function startZoomWatch() {
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+  zoomObserver = new MutationObserver((muts) => {
+    for (const m of muts) {
+      const el = m.target as Element;
+      if (el.classList?.contains('vel-img-wrapper')) {
+        refreshZoomed();
+        break;
+      }
+    }
+  });
+  zoomObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
+  refreshZoomed();
+}
+
+// PC 上等价于左右方向键：用捕获阶段先处理并拦下，避免灯箱自己的
+// 方向键监听再切一次（会跳两张）。
+function onImageKey(e: KeyboardEvent) {
+  if (props.kind !== 'image') return;
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    e.stopPropagation();
+    goStep(-1);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    e.stopPropagation();
+    goStep(1);
+  }
+}
 </script>
 
 <template>
@@ -151,7 +248,12 @@ const mediaError = ref(false);
     v-if="props.kind === 'image'"
     :imgs="imageImgs"
     :visible="true"
+    :index="currentIndex"
+    :loop="false"
+    :move-disabled="!zoomed"
+    :swipe-tolerance="80"
     @hide="emit('close')"
+    @on-index-change="onIndexChange"
   />
 
   <div v-else class="fv" role="dialog" :aria-label="props.name">

@@ -18,9 +18,9 @@ vi.mock('vue-codemirror', () => ({
 vi.mock('vue-easy-lightbox', () => ({
   default: {
     name: 'VueEasyLightbox',
-    props: ['imgs', 'visible'],
-    emits: ['hide'],
-    template: '<div class="lightbox-stub" />',
+    props: ['imgs', 'visible', 'index', 'loop'],
+    emits: ['hide', 'on-index-change'],
+    template: '<div class="lightbox-stub" :data-index="index" :data-count="imgs.length" />',
   },
 }));
 vi.mock('codemirror', () => ({ basicSetup: [] }));
@@ -120,6 +120,19 @@ describe('FilesView 在线查看入口', () => {
     await waitUntil(() => w.find('.lightbox-stub').exists());
     expect(w.find('.lightbox-stub').exists()).toBe(true);
     expect(get.mock.calls.some((c) => String(c[0]).startsWith('/api/fs/text'))).toBe(false);
+  });
+
+  it('图片查看器带上当前目录的全部图片与当前下标', async () => {
+    const w = await mk([
+      entry('a.png', { mime: 'image/png' }),
+      entry('b.txt', { mime: 'text/plain' }),
+      entry('c.jpg', { mime: 'image/jpeg' }),
+    ]);
+    await w.findAllComponents(FileRow)[2].find('.row').trigger('click');
+    await waitUntil(() => w.find('.lightbox-stub').exists());
+    const lb = w.find('.lightbox-stub');
+    expect(lb.attributes('data-count')).toBe('2');
+    expect(lb.attributes('data-index')).toBe('1');
   });
 
   it('不可预览的文件：菜单无查看入口，单击给出提示且不选中', async () => {

@@ -62,12 +62,28 @@ function onRowOpen(e: FsEntry) {
 
 // ---- 在线查看 / 编辑 ----
 
-const viewing = ref<{ path: string; name: string; kind: PreviewKind } | null>(null);
+const viewing = ref<{
+  path: string;
+  name: string;
+  kind: PreviewKind;
+  images?: Array<{ path: string; name: string }>;
+  imageIndex?: number;
+} | null>(null);
 
 function openViewer(e: FsEntry) {
   const kind = previewKind(e);
   if (!kind) return;
-  viewing.value = { path: joinPath(store.dir, e.name), name: e.name, kind };
+  const path = joinPath(store.dir, e.name);
+  if (kind === 'image') {
+    // 当前目录里已加载的图片作为画廊，左右滑动/方向键切上一张下一张。
+    const images = store.entries
+      .filter((x) => previewKind(x) === 'image')
+      .map((x) => ({ path: joinPath(store.dir, x.name), name: x.name }));
+    const idx = images.findIndex((x) => x.path === path);
+    viewing.value = { path, name: e.name, kind, images, imageIndex: idx < 0 ? 0 : idx };
+    return;
+  }
+  viewing.value = { path, name: e.name, kind };
 }
 
 // 保存后盘上的大小/时间变了，列表里那一行要跟着更新。
@@ -600,6 +616,8 @@ onUnmounted(() => {
       :path="viewing.path"
       :name="viewing.name"
       :kind="viewing.kind"
+      :images="viewing.images"
+      :image-index="viewing.imageIndex"
       @close="viewing = null"
       @saved="onViewerSaved"
     />

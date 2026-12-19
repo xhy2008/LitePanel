@@ -14,9 +14,10 @@ vi.mock('vue-codemirror', () => ({
 vi.mock('vue-easy-lightbox', () => ({
   default: {
     name: 'VueEasyLightbox',
-    props: ['imgs', 'visible'],
-    emits: ['hide'],
-    template: '<div class="lightbox-stub" @click="$emit(\'hide\')" />',
+    props: ['imgs', 'visible', 'index', 'loop', 'moveDisabled', 'swipeTolerance'],
+    emits: ['hide', 'on-index-change'],
+    template:
+      '<div class="lightbox-stub" :data-index="index" :data-count="imgs.length" :data-move-disabled="String(moveDisabled)" :data-swipe-tolerance="String(swipeTolerance)" @click="$emit(\'hide\')" />',
   },
 }));
 vi.mock('codemirror', () => ({ basicSetup: [] }));
@@ -30,7 +31,13 @@ enableAutoUnmount(afterEach);
 const get = vi.fn();
 const put = vi.fn();
 
-function mountViewer(props: { path: string; name: string; kind: 'image' | 'video' | 'audio' | 'text' }) {
+function mountViewer(props: {
+  path: string;
+  name: string;
+  kind: 'image' | 'video' | 'audio' | 'text';
+  images?: Array<{ path: string; name: string }>;
+  imageIndex?: number;
+}) {
   return mount(FileViewer, { props, attachTo: document.body });
 }
 
@@ -120,6 +127,75 @@ describe('FileViewer 文本查看/编辑', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
     await flushPromises();
     expect(put).toHaveBeenCalledTimes(1);
+  });
+});
+
+const GALLERY = [
+  { path: '/data/a.png', name: 'a.png' },
+  { path: '/data/b.png', name: 'b.png' },
+  { path: '/data/c.png', name: 'c.png' },
+];
+
+function mountGallery(imageIndex = 0) {
+  return mountViewer({ path: GALLERY[imageIndex].path, name: GALLERY[imageIndex].name, kind: 'image', images: GALLERY, imageIndex });
+}
+
+function lightboxComp(w: ReturnType<typeof mountViewer>) {
+  return w.findComponent({ name: 'VueEasyLightbox' });
+}
+
+describe('FileViewer 图片画廊切换', () => {
+  it('传入全部图片、当前下标与切换阈值；默认未放大时禁拖动', () => {
+    const w = mountGallery(1);
+    const lb = w.find('.lightbox-stub');
+    expect(lb.attributes('data-count')).toBe('3');
+    expect(lb.attributes('data-index')).toBe('1');
+    expect(lb.attributes('data-swipe-tolerance')).toBe('80');
+    expect(lb.attributes('data-move-disabled')).toBe('true');
+    expect(lightboxComp(w).props('loop')).toBe(false);
+  });
+
+  it('灯箱报 on-index-change 时同步当前下标', async () => {
+    const w = mountGallery(1);
+    lightboxComp(w).vm.$emit('on-index-change', 1, 2);
+    await flushPromises();
+    expect(w.find('.lightbox-stub').attributes('data-index')).toBe('2');
+  });
+
+  it('放大时解除 moveDisabled（滑动改移动视角）；恢复 1 倍后重新禁用', async () => {
+    const w = mountGallery(1);
+    const zoomed = document.createElement('div');
+    zoomed.className = 'vel-img-wrapper';
+    zoomed.style.transform = 'translate(-50%, -50%) scale(2) rotate(0deg)';
+    document.body.appendChild(zoomed);
+    await new Promise((r) => setTimeout(r, 0));
+    await flushPromises();
+    expect(w.find('.lightbox-stub').attributes('data-move-disabled')).toBe('false');
+
+    zoomed.style.transform = 'translate(-50%, -50%) scale(1) rotate(0deg)';
+    await new Promise((r) => setTimeout(r, 0));
+    await flushPromises();
+    expect(w.find('.lightbox-stub').attributes('data-move-disabled')).toBe('true');
+    zoomed.remove();
+  });
+
+  it('PC 左右方向键与滑动等价（到边界不循环、放大时也切）', async () => {
+    const w = mountGallery(1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await flushPromises();
+    expect(w.find('.lightbox-stub').attributes('data-index')).toBe('2');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await flushPromises();
+    expect(w.find('.lightbox-stub').attributes('data-index')).toBe('2'); // 已在最后一张
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    await flushPromises();
+    expect(w.find('.lightbox-stub').attributes('data-index')).toBe('1');
+  });
+
+  it('没有传 images 时退化为单张', () => {
+    const w = mountViewer({ path: '/data/a.png', name: 'a.png', kind: 'image' });
+    expect(w.find('.lightbox-stub').attributes('data-count')).toBe('1');
+    expect(w.find('.lightbox-stub').attributes('data-index')).toBe('0');
   });
 });
 
