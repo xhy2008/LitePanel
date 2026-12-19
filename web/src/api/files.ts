@@ -174,10 +174,11 @@ export async function writeText(path: string, content: string): Promise<FsTextSa
   return api.put<FsTextSaved>('/api/fs/text', { path, content });
 }
 
-export type PreviewKind = 'image' | 'video' | 'text';
+export type PreviewKind = 'image' | 'video' | 'audio' | 'text';
 
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico'];
 const VIDEO_EXT = ['mp4', 'webm', 'mkv', 'mov', 'avi', 'm4v'];
+const AUDIO_EXT = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'opus'];
 const TEXT_EXT = [
   'txt', 'md', 'markdown', 'log', 'csv', 'tsv', 'conf', 'cfg', 'ini', 'env',
   'yaml', 'yml', 'toml', 'json', 'js', 'mjs', 'cjs', 'ts', 'vue', 'css', 'scss',
@@ -197,6 +198,7 @@ export function previewKind(e: FsEntry): PreviewKind | null {
   const ext = lower.includes('.') ? lower.split('.').pop()! : '';
   if (mime.startsWith('image/') || IMAGE_EXT.includes(ext)) return 'image';
   if (mime.startsWith('video/') || VIDEO_EXT.includes(ext)) return 'video';
+  if (mime.startsWith('audio/') || AUDIO_EXT.includes(ext)) return 'audio';
   if (
     mime.startsWith('text/') ||
     ['application/json', 'application/yaml', 'application/toml', 'application/sql',
@@ -207,6 +209,13 @@ export function previewKind(e: FsEntry): PreviewKind | null {
     return 'text';
   }
   return null;
+}
+
+/** 查看入口的按钮/菜单文案（右键菜单、PC 双击提示与选择栏共用同一份）。 */
+export function previewVerb(kind: PreviewKind): string {
+  if (kind === 'text') return '查看/编辑';
+  if (kind === 'image') return '查看';
+  return '播放';
 }
 
 /**

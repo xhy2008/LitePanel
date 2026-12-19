@@ -9,7 +9,7 @@
 // 拼一份列表，迟早漂移成"手机上少几个功能"。
 
 import type { MenuItem } from './ContextMenu.vue';
-import type { PreviewKind } from '../../api/files';
+import { previewVerb, type PreviewKind } from '../../api/files';
 
 export interface MenuContext {
   /** 目标条目；null 表示点在空白处（= 目录空白右键）。 */
@@ -69,8 +69,10 @@ export function menuItemsFor(c: MenuContext): MenuItem[] {
   // 单文件且能在线查看：把"查看"放最前面（PC 双击与手机长按都走这里）。
   // 文本的"查看"就是可编辑的，所以文案直接写清"查看/编辑"。
   if (!c.entry.is_dir && !c.multi && c.preview) {
-    const icon = c.preview === 'image' ? 'image' : c.preview === 'video' ? 'video' : 'edit';
-    items.push({ key: 'view', label: c.preview === 'text' ? '查看/编辑' : '查看', icon });
+    const icons: Record<PreviewKind, string> = {
+      image: 'image', video: 'video', audio: 'audio', text: 'edit',
+    };
+    items.push({ key: 'view', label: previewVerb(c.preview), icon: icons[c.preview] });
   }
   if (!c.multi) {
     items.push({ key: 'rename', label: '重命名', icon: 'edit' });

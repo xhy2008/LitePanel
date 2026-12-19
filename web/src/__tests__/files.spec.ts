@@ -12,6 +12,7 @@ import {
   iconFor,
   typeLabel,
   previewKind,
+  previewVerb,
   rawUrl,
   readText,
   writeText,
@@ -232,14 +233,23 @@ describe('previewKind', () => {
   it('按 mime 识别图片/视频/文本', () => {
     expect(previewKind(f('x', { mime: 'image/png' }))).toBe('image');
     expect(previewKind(f('x', { mime: 'video/mp4' }))).toBe('video');
+    expect(previewKind(f('x', { mime: 'audio/mpeg' }))).toBe('audio');
     expect(previewKind(f('x', { mime: 'text/plain' }))).toBe('text');
     expect(previewKind(f('x', { mime: 'application/json' }))).toBe('text');
   });
   it('mime 缺失时按常见扩展名兜底', () => {
     expect(previewKind(f('a.JPG'))).toBe('image');
     expect(previewKind(f('a.mkv'))).toBe('video');
+    expect(previewKind(f('a.flac'))).toBe('audio');
+    expect(previewKind(f('a.mp3'))).toBe('audio');
     expect(previewKind(f('a.conf'))).toBe('text');
     expect(previewKind(f('Makefile'))).toBe('text');
+  });
+  it('入口文案按类型区分', () => {
+    expect(previewVerb('text')).toBe('查看/编辑');
+    expect(previewVerb('image')).toBe('查看');
+    expect(previewVerb('video')).toBe('播放');
+    expect(previewVerb('audio')).toBe('播放');
   });
   it('目录与二进制类型不支持在线查看', () => {
     expect(previewKind(f('sub', { is_dir: true }))).toBeNull();

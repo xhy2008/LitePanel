@@ -46,6 +46,11 @@ describe('menuItemsFor', () => {
     const img = menuItemsFor(ctx({ entry: file, preview: 'image' }));
     expect(find(img, 'view')?.label).toBe('查看');
     expect(find(img, 'view')?.icon).toBe('image');
+    const audio = menuItemsFor(ctx({ entry: { name: 'a.mp3', is_dir: false }, preview: 'audio' }));
+    expect(find(audio, 'view')?.label).toBe('播放');
+    expect(find(audio, 'view')?.icon).toBe('audio');
+    const video = menuItemsFor(ctx({ entry: { name: 'a.mp4', is_dir: false }, preview: 'video' }));
+    expect(find(video, 'view')?.label).toBe('播放');
   });
 
   it('不可预览、多选或目录不出现"查看"', () => {

@@ -15,7 +15,7 @@ import type { MenuItem } from '../components/files/ContextMenu.vue';
 import { useFilesStore } from '../stores/files';
 import { useUploadsStore } from '../stores/uploads';
 import { useFsJobsStore } from '../stores/fsJobs';
-import { downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel, previewKind } from '../api/files';
+import { downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel, previewKind, previewVerb } from '../api/files';
 import type { FsEntry, PreviewKind, SortKey } from '../api/files';
 import type { ConflictPolicy } from '../api/upload';
 
@@ -527,7 +527,7 @@ onUnmounted(() => {
       <span>{{ selectionLabel }}</span>
       <button class="tb" @click="store.selectAll()">{{ store.allSelected ? '取消全选' : '全选' }}</button>
       <button v-if="singlePreview" class="tb" @click="openSinglePreview">
-        {{ singlePreview.kind === 'text' ? '查看/编辑' : '查看' }}
+        {{ previewVerb(singlePreview.kind) }}
       </button>
       <button class="tb" @click="store.setClip('cut')">剪切</button>
       <button class="tb" @click="store.setClip('copy')">复制</button>

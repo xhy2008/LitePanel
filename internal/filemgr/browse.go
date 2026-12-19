@@ -343,7 +343,7 @@ var mimeByExt = map[string]string{
 	".mp4": "video/mp4", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
 	".mov": "video/quicktime", ".webm": "video/webm",
 	".mp3": "audio/mpeg", ".flac": "audio/flac", ".wav": "audio/wav",
-	".ogg": "audio/ogg", ".m4a": "audio/mp4",
+	".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".opus": "audio/ogg",
 	".zip": "application/zip", ".tar": "application/x-tar", ".gz": "application/gzip",
 	".bz2": "application/x-bzip2", ".xz": "application/x-xz", ".7z": "application/x-7z-compressed",
 	".rar": "application/vnd.rar", ".tgz": "application/gzip",

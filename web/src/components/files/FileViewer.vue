@@ -12,9 +12,9 @@ import { downloadUrl, rawUrl, readText, writeText } from '../../api/files';
 
 // 在线查看 / 简单编辑（图片、视频、文本）。
 //
-// 三类内容各自用最合适的现成方案：
+// 四类内容各自用最合适的现成方案：
 //   - 图片：vue-easy-lightbox（触屏双指缩放、拖动、旋转、PC 滚轮/键盘）
-//   - 视频：浏览器原生 <video>（后端 ServeContent 已支持 Range 拖动）
+//   - 视频/音频：浏览器原生 <video>/<audio>（后端 ServeContent 已支持 Range 拖动）
 //   - 文本：CodeMirror 6（行号、撤销重做、搜索、按文件名懒加载语法高亮）
 //
 // 这个组件只做编排与状态展示，不自己实现手势/编辑引擎。它被 FilesView
@@ -24,7 +24,7 @@ import { downloadUrl, rawUrl, readText, writeText } from '../../api/files';
 const props = defineProps<{
   path: string;
   name: string;
-  kind: 'image' | 'video' | 'text';
+  kind: 'image' | 'video' | 'audio' | 'text';
 }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
 
@@ -141,8 +141,8 @@ onUnmounted(() => {
 const imageSrc = computed(() => rawUrl(props.path));
 // 必须传数组：vue-easy-lightbox 的单个 Img 对象在当前版本不会触发加载。
 const imageImgs = computed(() => [{ src: imageSrc.value, title: props.name, alt: props.name }]);
-const videoSrc = computed(() => rawUrl(props.path));
-const videoError = ref(false);
+const mediaSrc = computed(() => rawUrl(props.path));
+const mediaError = ref(false);
 </script>
 
 <template>
@@ -158,7 +158,7 @@ const videoError = ref(false);
     <div class="fv-main">
       <div class="fv-head">
         <div class="fv-name">
-          <AppIcon :name="props.kind === 'video' ? 'video' : 'doc'" :size="17" />
+          <AppIcon :name="props.kind === 'video' ? 'video' : props.kind === 'audio' ? 'audio' : 'doc'" :size="17" />
           <span class="fv-title">{{ props.name }}</span>
           <span v-if="dirty" class="fv-dirty">未保存</span>
         </div>
@@ -178,18 +178,30 @@ const videoError = ref(false);
       <div v-if="saveError" class="fv-err">{{ saveError }}</div>
       <div v-else-if="notice" class="fv-notice">{{ notice }}</div>
 
-      <div v-if="props.kind === 'video'" class="fv-stage">
+      <div
+        v-if="props.kind === 'video' || props.kind === 'audio'"
+        class="fv-stage"
+        :class="{ audio: props.kind === 'audio' }"
+      >
         <video
-          v-if="!videoError"
+          v-if="props.kind === 'video' && !mediaError"
           class="fv-video"
-          :src="videoSrc"
+          :src="mediaSrc"
           controls
           playsinline
           preload="metadata"
-          @error="videoError = true"
+          @error="mediaError = true"
+        />
+        <audio
+          v-else-if="props.kind === 'audio' && !mediaError"
+          class="fv-audio"
+          :src="mediaSrc"
+          controls
+          preload="metadata"
+          @error="mediaError = true"
         />
         <div v-else class="fv-fallback">
-          <p>浏览器无法播放这个视频格式（编码不受支持）。</p>
+          <p>{{ props.kind === 'audio' ? '浏览器无法播放这个音频格式（编码不受支持）。' : '浏览器无法播放这个视频格式（编码不受支持）。' }}</p>
           <a class="fv-btn primary" :href="downloadUrl(props.path)" :download="props.name">下载到本地播放</a>
         </div>
       </div>
@@ -341,11 +353,18 @@ const videoError = ref(false);
   background: #000;
   padding: 8px;
 }
+.fv-stage.audio {
+  background: var(--bg-elev);
+}
 .fv-video {
   max-width: 100%;
   max-height: 100%;
   width: auto;
   height: auto;
+  outline: none;
+}
+.fv-audio {
+  width: min(560px, 100%);
   outline: none;
 }
 .fv-editor {

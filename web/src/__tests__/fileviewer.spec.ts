@@ -30,7 +30,7 @@ enableAutoUnmount(afterEach);
 const get = vi.fn();
 const put = vi.fn();
 
-function mountViewer(props: { path: string; name: string; kind: 'image' | 'video' | 'text' }) {
+function mountViewer(props: { path: string; name: string; kind: 'image' | 'video' | 'audio' | 'text' }) {
   return mount(FileViewer, { props, attachTo: document.body });
 }
 
@@ -133,6 +133,17 @@ describe('FileViewer 视频与图片', () => {
     await v.trigger('error');
     expect(w.find('.fv-fallback').text()).toContain('无法播放');
     expect(w.find('.fv-fallback a').attributes('href')).toBe('/api/fs/download?path=%2Fv.mkv');
+  });
+
+  it('音频用原生 audio 指向 raw 地址；格式不支持时给下载兜底', async () => {
+    const w = mountViewer({ path: '/a.mp3', name: 'a.mp3', kind: 'audio' });
+    const a = w.find('audio.fv-audio');
+    expect(a.exists()).toBe(true);
+    expect(a.attributes('src')).toBe('/api/fs/raw?path=%2Fa.mp3');
+    expect(a.attributes('controls')).toBeDefined();
+    await a.trigger('error');
+    expect(w.find('.fv-fallback').text()).toContain('无法播放');
+    expect(w.find('.fv-fallback a').attributes('href')).toBe('/api/fs/download?path=%2Fa.mp3');
   });
 
   it('图片交给灯箱，灯箱关闭即关闭查看器', async () => {
