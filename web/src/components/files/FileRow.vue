@@ -115,7 +115,7 @@ function onContextMenu(e: MouseEvent) {
       :aria-checked="selected"
       @click.stop="emit('toggle', entry)"
     >
-      <AppIcon v-if="selected" name="check" :size="13" />
+      <span class="box"><AppIcon v-if="selected" name="check" :size="13" /></span>
     </div>
     <div class="thumbwrap">
       <img
@@ -143,7 +143,8 @@ function onContextMenu(e: MouseEvent) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 10px;
+  /* 左侧不留 padding：勾选区的命中矩形从行最左边（含空白边距）开始。 */
+  padding: 6px 10px 6px 0;
   border-radius: 6px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -154,10 +155,22 @@ function onContextMenu(e: MouseEvent) {
 .row.cut {
   opacity: 0.45;
 }
+/* 勾选命中区：行最左侧整块矩形（44x整行高，含上下左右空白），
+   手机上不用精确戳 20px 小圆圈。负外边距让它贴到行边缘又不改变
+   缩略图/文字的原有对齐。 */
 .chk {
+  align-self: stretch;
+  width: 44px;
+  flex-shrink: 0;
+  margin: -6px -10px -6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.box {
   width: 20px;
   height: 20px;
-  flex-shrink: 0;
   border: 1.5px solid var(--border);
   border-radius: 50%;
   display: flex;
@@ -165,13 +178,13 @@ function onContextMenu(e: MouseEvent) {
   justify-content: center;
   color: #fff;
 }
-.chk.on {
+.chk.on .box {
   background: var(--accent);
   border-color: var(--accent);
 }
 .thumbwrap {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -179,10 +192,10 @@ function onContextMenu(e: MouseEvent) {
   overflow: hidden;
 }
 .thumb {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--card-2);
   display: block;
 }
