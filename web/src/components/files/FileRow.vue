@@ -143,7 +143,7 @@ function onContextMenu(e: MouseEvent) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
+  padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -170,8 +170,8 @@ function onContextMenu(e: MouseEvent) {
   border-color: var(--accent);
 }
 .thumbwrap {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -179,10 +179,10 @@ function onContextMenu(e: MouseEvent) {
   overflow: hidden;
 }
 .thumb {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--card-2);
   display: block;
 }
