@@ -55,7 +55,7 @@ const badge = computed(() => store.activeCount);
 // 进行中排前面：抽屉的核心用途是"现在在跑什么"，翻到底下找进行中
 // 等于没有。同组内按 id 倒序（新提交在前）。
 const sorted = computed(() =>
-  [...store.items].sort((a, b) => {
+  [...store.items].filter((j) => j.state !== 'done').sort((a, b) => {
     const d = Number(isActive(b.state)) - Number(isActive(a.state));
     return d !== 0 ? d : b.id - a.id;
   }),

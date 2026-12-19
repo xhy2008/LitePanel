@@ -251,12 +251,17 @@ const jobSelect = `SELECT id,op,src,dst,total_bytes,done_bytes,entries_total,ent
 
 // ListJobs 列举：进行中的**全部** + 最近 maxJobHistory 条终态。
 //
+// 已完成（done）不返回：用户要求完成的任务自动从任务列表移除，刷新页面
+// 也不应再出现。行本身保留到启动对账时清理 —— 终态通知依赖重读这一行
+// 拼出 done 推送，而且 GetJob 仍要能读到它（取消已结束任务回 409 等）。
+//
 // 顺序按 id 倒序（刚提交的在顶上）。执行顺序是相反的 FIFO —— 两者必须
 // 各自是自己的顺序，"顺手复用同一条 SQL"会让其中一个悄悄变形。
 //
 // 不能简单 `ORDER BY id DESC LIMIT n`：那样一个跑了很久、排在 n 条之前的
 // 任务会从界面上消失，而它还在跑 —— 用户以为它没了，这是最难排查的一类
-// "任务不见了"。
+// "任务不见了"。历史截断也只数非 done 终态，避免被隐藏的 done 行挤掉
+// 用户真正需要看到的 failed/canceled/interrupted。
 func (s *Service) ListJobs(ctx context.Context, f JobFilter) ([]Job, error) {
 	db, err := s.jobDB()
 	if err != nil {
@@ -267,8 +272,9 @@ func (s *Service) ListJobs(ctx context.Context, f JobFilter) ([]Job, error) {
 	}
 	q := jobSelect + `
 		WHERE (? = '' OR state = ?)
+		  AND state != 'done'
 		  AND (state IN ('pending','running') OR id IN (
-		        SELECT id FROM fs_jobs WHERE state NOT IN ('pending','running')
+		        SELECT id FROM fs_jobs WHERE state NOT IN ('pending','running','done')
 		        ORDER BY id DESC LIMIT ?))
 		ORDER BY id DESC`
 	rows, err := db.QueryContext(ctx, q, string(f.State), string(f.State), maxJobHistory)

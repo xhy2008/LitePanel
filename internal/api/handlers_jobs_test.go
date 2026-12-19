@@ -435,7 +435,6 @@ func TestJobsCancelNonNumericID(t *testing.T) {
 // 这里只补"漏了会怎样"的说明：/fs/jobs 能发起删除，一个免 CSRF 的它等于
 // 任意站点一张图片就能让用户的面板删文件。
 
-
 // ---------- 未装配 ----------
 
 func TestJobsEndpointsNotWired(t *testing.T) {
@@ -505,4 +504,3 @@ func TestJobsRetryStatusCodes(t *testing.T) {
 }
 
 // 重试端点也要 CSRF + 登录。
-

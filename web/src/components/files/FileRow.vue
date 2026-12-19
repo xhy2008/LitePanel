@@ -144,7 +144,7 @@ function onContextMenu(e: MouseEvent) {
   align-items: center;
   gap: 10px;
   /* 左侧不留 padding：勾选区的命中矩形从行最左边（含空白边距）开始。 */
-  padding: 6px 10px 6px 0;
+  padding: 4px 10px 4px 0;
   border-radius: 6px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -162,7 +162,7 @@ function onContextMenu(e: MouseEvent) {
   align-self: stretch;
   width: 44px;
   flex-shrink: 0;
-  margin: -6px -10px -6px 0;
+  margin: -4px -10px -4px 0;
   display: flex;
   align-items: center;
   justify-content: center;

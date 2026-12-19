@@ -87,6 +87,17 @@ describe('fsJobs store', () => {
     expect(s2.items).toEqual([]);
   });
 
+  it('load 过滤已完成任务：刷新页面后不会再出现 done', async () => {
+    setApi(fakeApi([
+      row({ id: 1, state: 'done' }),
+      row({ id: 2, state: 'failed' }),
+      row({ id: 3, state: 'running' }),
+    ]) as any);
+    const s = useFsJobsStore();
+    await s.load();
+    expect(s.items.map((j) => j.id)).toEqual([2, 3]);
+  });
+
   it('activeCount 只数 pending 与 running', async () => {
     setApi(fakeApi([
         row({ id: 1, state: 'running' }),
@@ -106,11 +117,20 @@ describe('fsJobs store', () => {
     setApi(fakeApi([row({ src: ['/a', '/b', '/c'] })]) as any);
     const s = useFsJobsStore();
     await s.load();
-    s.applyProgress(prog({ entries_done: 8, state: 'done' }));
+    s.applyProgress(prog({ entries_done: 8, state: 'failed', error: '磁盘满' }));
     expect(s.items[0].entries_done).toBe(8);
-    expect(s.items[0].state).toBe('done');
+    expect(s.items[0].state).toBe('failed');
+    expect(s.items[0].error).toBe('磁盘满');
     // 这条断言是全部要点：推送是整行的有界子集，视图仍要能读到 src。
     expect(s.items[0].src).toEqual(['/a', '/b', '/c']);
+  });
+
+  it('applyProgress 收到 done 时把任务从列表移除', async () => {
+    setApi(fakeApi([row({ id: 1, state: 'running' }), row({ id: 2, state: 'running' })]) as any);
+    const s = useFsJobsStore();
+    await s.load();
+    s.applyProgress(prog({ id: 1, state: 'done' }));
+    expect(s.items.map((j) => j.id)).toEqual([2]);
   });
 
   // 推一个列表里没有的 id：不能就地插入半截数据（那会缺 src），得重拉。

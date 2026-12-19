@@ -64,10 +64,14 @@ type Entry struct {
 // ListPage 一页列表。Path 回显解析后的绝对路径：前端面包屑用它，
 // 而不是自己信发出去的参数（符号链接会让两者指向不同东西）。
 type ListPage struct {
-	Path    string  `json:"path"`
-	Page    int     `json:"page"`
-	Size    int     `json:"size"`
-	Total   int     `json:"total"`
+	Path  string `json:"path"`
+	Page  int    `json:"page"`
+	Size  int    `json:"size"`
+	Total int    `json:"total"`
+	// Dirs / Files 是过滤后整个目录的文件夹数与文件数（不是本页）。
+	// 前端顶部要显示当前目录的文件（夹）数量，不能只数已加载的那一页。
+	Dirs    int     `json:"dirs"`
+	Files   int     `json:"files"`
 	Entries []Entry `json:"entries"`
 }
 
@@ -131,6 +135,14 @@ func List(ctx context.Context, dir string, opts ListOptions) (ListPage, error) {
 	// 可见总数：隐藏文件不算。分页器拿 Total 算页数，把不可见的算进去
 	// 会造出一批永远为空的尾页。
 	total := len(rows)
+	dirs, files := 0, 0
+	for _, r := range rows {
+		if r.isDir {
+			dirs++
+		} else {
+			files++
+		}
+	}
 
 	page, size := clampPaging(opts.Page, opts.Size)
 	sortRows(rows, opts.Sort, opts.Desc)
@@ -170,7 +182,7 @@ func List(ctx context.Context, dir string, opts ListOptions) (ListPage, error) {
 	for _, r := range pageRows {
 		entries = append(entries, r.entry())
 	}
-	return ListPage{Path: full, Page: page, Size: size, Total: total, Entries: entries}, nil
+	return ListPage{Path: full, Page: page, Size: size, Total: total, Dirs: dirs, Files: files, Entries: entries}, nil
 }
 
 func needsStat(sortKey string) bool {

@@ -20,6 +20,15 @@ vi.mock('vue-easy-lightbox', () => ({
       '<div class="lightbox-stub" :data-index="index" :data-count="imgs.length" :data-move-disabled="String(moveDisabled)" :data-swipe-tolerance="String(swipeTolerance)" @click="$emit(\'hide\')" />',
   },
 }));
+// happy-dom 不是完整浏览器 DOM，真实 DOMPurify 在此环境下会误删正常标签；
+// 单元测试替身只保留"确实经过 sanitize"这一契约（真浏览器净化行为另由
+// 集成验证覆盖）。
+vi.mock('dompurify', () => ({
+  default: {
+    sanitize: (html: string) =>
+      html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, ''),
+  },
+}));
 vi.mock('codemirror', () => ({ basicSetup: [] }));
 vi.mock('@codemirror/theme-one-dark', () => ({ oneDark: [] }));
 vi.mock('@codemirror/language-data', () => ({ languages: [] }));
@@ -127,6 +136,53 @@ describe('FileViewer 文本查看/编辑', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
     await flushPromises();
     expect(put).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FileViewer Markdown 渲染切换', () => {
+  it('打开 .md 出现渲染按钮，切到渲染模式显示渲染后的内容并净化脚本', async () => {
+    get.mockResolvedValue({
+      path: '/data/README.md',
+      content: '# 标题\n\n**粗体**\n\n<script>alert(1)</script>\n',
+      size: 50,
+      mtime: 1,
+    });
+    const w = mountViewer({ path: '/data/README.md', name: 'README.md', kind: 'text' });
+    await flushPromises();
+    const btn = w.find('.md-toggle');
+    expect(btn.exists()).toBe(true);
+    expect(btn.text()).toBe('渲染');
+    expect(w.find('.fv-markdown').exists()).toBe(false);
+
+    await btn.trigger('click');
+    expect(w.find('.md-toggle').text()).toBe('编辑');
+    const md = w.find('.fv-markdown');
+    expect(md.exists()).toBe(true);
+    expect(md.find('h1').text()).toBe('标题');
+    expect(md.find('strong').text()).toBe('粗体');
+    expect(md.find('script').exists()).toBe(false);
+    expect(md.text()).not.toContain('alert(1)');
+
+    await w.find('.md-toggle').trigger('click');
+    expect(w.find('.md-toggle').text()).toBe('渲染');
+    expect(w.find('.fv-markdown').exists()).toBe(false);
+    expect(w.find('textarea.cm-stub').exists()).toBe(true);
+  });
+
+  it('普通文本文件没有渲染切换按钮', async () => {
+    get.mockResolvedValue({ path: '/data/a.txt', content: 'hello', size: 5, mtime: 1 });
+    const w = mountViewer({ path: '/data/a.txt', name: 'a.txt', kind: 'text' });
+    await flushPromises();
+    expect(w.find('.md-toggle').exists()).toBe(false);
+  });
+
+  it('渲染模式使用当前未保存的编辑内容', async () => {
+    get.mockResolvedValue({ path: '/data/doc.md', content: '# old', size: 5, mtime: 1 });
+    const w = mountViewer({ path: '/data/doc.md', name: 'doc.md', kind: 'text' });
+    await flushPromises();
+    await w.find('textarea.cm-stub').setValue('# new');
+    await w.find('.md-toggle').trigger('click');
+    expect(w.find('.fv-markdown h1').text()).toBe('new');
   });
 });
 

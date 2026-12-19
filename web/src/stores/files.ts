@@ -21,6 +21,9 @@ interface State {
   entries: FsEntry[];
   page: number;
   total: number;
+  /** 当前目录（过滤后）的文件夹数与文件数，顶部状态文本用。 */
+  dirs: number;
+  files: number;
   size: number;
   sort: SortKey;
   desc: boolean;
@@ -44,6 +47,8 @@ export const useFilesStore = defineStore('files', {
     entries: [],
     page: 1,
     total: 0,
+    dirs: 0,
+    files: 0,
     size: DEFAULT_SIZE,
     sort: 'name',
     desc: false,
@@ -120,6 +125,13 @@ export const useFilesStore = defineStore('files', {
         this.entries = Array.isArray(p?.entries) ? p.entries : [];
         this.page = p.page;
         this.total = p.total;
+        if (typeof p?.dirs === 'number' && typeof p?.files === 'number') {
+          this.dirs = p.dirs;
+          this.files = p.files;
+        } else {
+          this.dirs = this.entries.filter((e) => e.is_dir).length;
+          this.files = this.entries.length - this.dirs;
+        }
         // 换目录必须清空选择：留着上一个目录的选中项，用户在 B 目录
         // 按下删除而实际删掉的是 A 目录的文件 —— 界面说的是假话，
         // 而且是不可逆的那种。
@@ -149,6 +161,13 @@ export const useFilesStore = defineStore('files', {
         this.entries = [...this.entries, ...(p.entries ?? [])];
         this.page = p.page;
         this.total = p.total;
+        if (typeof p.dirs === 'number' && typeof p.files === 'number') {
+          this.dirs = p.dirs;
+          this.files = p.files;
+        } else {
+          this.dirs = this.entries.filter((e) => e.is_dir).length;
+          this.files = this.entries.length - this.dirs;
+        }
       } catch (e) {
         this.fail(e);
       } finally {

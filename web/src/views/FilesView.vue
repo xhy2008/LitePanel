@@ -15,8 +15,9 @@ import type { MenuItem } from '../components/files/ContextMenu.vue';
 import { useFilesStore } from '../stores/files';
 import { useUploadsStore } from '../stores/uploads';
 import { useFsJobsStore } from '../stores/fsJobs';
-import { downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel, previewKind, previewVerb } from '../api/files';
+import { dirSize, downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel, previewKind, previewVerb } from '../api/files';
 import type { FsEntry, PreviewKind, SortKey } from '../api/files';
+import type { JobRow } from '../api/fsJobs';
 import type { ConflictPolicy } from '../api/upload';
 
 // 文件管理主视图（设计 8.1–8.6 的汇合点）。
@@ -109,6 +110,9 @@ const SORTS: Array<{ k: SortKey; label: string }> = [
   { k: 'type', label: '类型' },
 ];
 const sortLabel = computed(() => SORTS.find((s) => s.k === store.sort)?.label ?? '名称');
+
+// 顶部隐藏文件按钮旁显示当前目录文件（夹）数量（后端过滤后的全量计数）。
+const dirCountLabel = computed(() => `文件夹 ${store.dirs} · 文件 ${store.files}`);
 
 // ---- 菜单 ----
 
@@ -286,16 +290,31 @@ const renameTo = ref<{ from: string; to: string } | null>(null);
 const renameErr = ref('');
 const confirmDel = ref(false);
 const permanentDel = ref(false);
-const propsRows = ref<Array<[string, string]> | null>(null);
+interface DirSizeState {
+  loading: boolean;
+  size?: number;
+  error?: string;
+}
+
+const propsOpen = ref(false);
 // 属性面板列出来的路径（"N 项"标题与错误提示要用）。
 const propsPaths = ref<string[]>([]);
+// 目录大小异步获取（du 可能扫全树）：按绝对路径记录加载/结果/错误。
+const dirSizes = ref<Record<string, DirSizeState>>({});
+let propsSeq = 0;
 
-// 属性面板的数据**全部**取自列表已有的字段：列表项本来就是 lstat 的结果,
-// 再问一次后端只会多一次往返、多一个能失败的环节（而且 /fs/stat 对悬空
-// 链接会直接报错，属性对话框反而打不开了）。
-function openProps(paths: string[]) {
-  if (!paths.length) return;
-  propsPaths.value = paths;
+function dirSizeText(p: string): string {
+  const st = dirSizes.value[p];
+  if (!st || st.loading) return '计算中…';
+  if (st.error) return `统计失败：${st.error}`;
+  return sizeLabel(st.size ?? 0);
+}
+
+// 属性面板的其余字段取自列表已有字段（lstat 结果）；只有目录的“大小”
+// 需要异步请求后端（du 统计），拿到后 computed 自动更新。
+const propsRows = computed<Array<[string, string]> | null>(() => {
+  if (!propsOpen.value) return null;
+  const paths = propsPaths.value;
   const rows: Array<[string, string]> = [];
   const found = paths
     .map((p) => ({ p, e: store.entries.find((x) => joinPath(store.dir, x.name) === p) }))
@@ -304,33 +323,72 @@ function openProps(paths: string[]) {
     const e = found[0].e;
     rows.push(['名称', e.name]);
     rows.push(['类型', typeLabel(e)]);
-    // 目录的 size 是 inode 大小（几百字节），当"大小"显示是在骗人：
-    // 用户会以为一个万文件的目录只有几百字节。递归统计要扫全树，
-    // 大目录能卡几十秒，这里不做，干脆不给这一行。
-    if (!e.is_dir) rows.push(['大小', sizeLabel(e.size)]);
+    if (e.is_dir) rows.push(['大小', dirSizeText(found[0].p)]);
+    else rows.push(['大小', sizeLabel(e.size)]);
     rows.push(['修改时间', mtimeFull(e.mtime)]);
     if (e.mode) rows.push(['权限', e.mode]);
     rows.push(['位置', joinPath(store.dir, e.name)]);
   } else {
-    // 多选：用户想知道的是"这一堆加起来多大"。目录不计入总数（理由同上）。
-    const files = found.map((x) => x.e!).filter((e) => !e.is_dir);
     rows.push(['条目数', `${paths.length} 项`]);
+    const files = found.map((x) => x.e!).filter((e) => !e.is_dir);
     if (files.length) {
       const bytes = files.reduce((a, e) => a + e.size, 0);
       rows.push(['文件总大小', `${sizeLabel(bytes)}（${files.length} 个文件）`]);
     }
-    if (found.some((x) => x.e!.is_dir)) rows.push(['含目录', '目录大小未统计']);
+    const dirs = found.filter((x) => x.e!.is_dir);
+    if (dirs.length) {
+      let loading = false;
+      let err = '';
+      let sum = 0;
+      for (const d of dirs) {
+        const st = dirSizes.value[d.p];
+        if (!st || st.loading) loading = true;
+        else if (st.error) {
+          if (!err) err = st.error;
+        } else {
+          sum += st.size ?? 0;
+        }
+      }
+      if (loading) rows.push(['目录大小', '计算中…']);
+      else if (err) rows.push(['目录大小', `统计失败：${err}`]);
+      else rows.push(['目录大小', `${sizeLabel(sum)}（${dirs.length} 个目录）`]);
+    }
   }
-  propsRows.value = rows;
+  return rows;
+});
+
+function openProps(paths: string[]) {
+  if (!paths.length) return;
+  propsPaths.value = paths;
+  propsOpen.value = true;
+  dirSizes.value = {};
+  const seq = ++propsSeq;
+  for (const p of paths) {
+    const e = store.entries.find((x) => joinPath(store.dir, x.name) === p);
+    if (!e || !e.is_dir) continue;
+    dirSizes.value = { ...dirSizes.value, [p]: { loading: true } };
+    void dirSize(p)
+      .then((size) => {
+        if (seq !== propsSeq) return;
+        dirSizes.value = { ...dirSizes.value, [p]: { loading: false, size } };
+      })
+      .catch((err) => {
+        if (seq !== propsSeq) return;
+        const msg = (err as Error)?.message || '操作失败';
+        dirSizes.value = { ...dirSizes.value, [p]: { loading: false, error: msg } };
+      });
+  }
 }
 
-const missingProps = computed(
-  () => propsPaths.value.filter((p) => !store.entries.some((e) => joinPath(store.dir, e.name) === p)),
+const missingProps = computed(() =>
+  propsPaths.value.filter((p) => !store.entries.some((e) => joinPath(store.dir, e.name) === p)),
 );
 
 function closeProps() {
-  propsRows.value = null;
+  propsOpen.value = false;
   propsPaths.value = [];
+  dirSizes.value = {};
+  propsSeq++;
 }
 
 async function submitMkdir() {
@@ -387,15 +445,19 @@ const trashOpen = ref(false);
 //
 // 为什么 watch items 而不是订阅 WS done 事件：JobDrawer 已经在消费 fsjobs
 // 推送并写进同一个 store，这里读 store 的快照变化即可，不必重复接一路 WS。
+const isJobActive = (state: string) => state === 'pending' || state === 'running';
 let prevActive = new Map<number, boolean>();
+let prevJobs = new Map<number, JobRow>();
 watch(
   () => jobs.items,
   (items) => {
     const dir = store.dir;
     const next = new Map<number, boolean>();
+    const nextJobs = new Map<number, JobRow>();
     for (const j of items) {
-      const active = j.state === 'pending' || j.state === 'running';
+      const active = isJobActive(j.state);
       next.set(j.id, active);
+      nextJobs.set(j.id, j);
       const was = prevActive.get(j.id);
       if (active) continue;
       // 上一帧活跃、这一帧终态，且改的就是正在看的目录 —— 刷。
@@ -403,7 +465,16 @@ watch(
         void store.open(dir);
       }
     }
+    // 已完成任务现在会从 items 里直接移除：上一帧还在跑、这一帧不见了，
+    // 同样说明它刚结束 —— 按上一帧留下的路径判断该不该刷当前目录。
+    for (const [id, before] of prevJobs) {
+      if (nextJobs.has(id)) continue;
+      if (isJobActive(before.state) && touchesDir(before, dir)) {
+        void store.open(dir);
+      }
+    }
     prevActive = next;
+    prevJobs = nextJobs;
   },
   { deep: true },
 );
@@ -488,6 +559,7 @@ onUnmounted(() => {
           {{ store.desc ? '降序' : '升序' }}
         </button>
         <button class="tb" :class="{ on: store.hidden }" @click="store.toggleHidden">隐藏文件</button>
+        <span class="count">{{ dirCountLabel }}</span>
       </div>
     </div>
 
@@ -630,6 +702,13 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+}
+.count {
+  align-self: center;
+  color: var(--text-mute);
+  font-size: 11px;
+  white-space: nowrap;
+  padding-left: 4px;
 }
 .bar {
   display: flex;

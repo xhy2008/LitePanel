@@ -295,7 +295,6 @@ func TestFSListQueryPassthrough(t *testing.T) {
 
 // 未登录一律 401：文件接口是全盘读写能力，鉴权不能留任何缝隙。
 
-
 // ---------- GET /api/fs/stat ----------
 
 func TestFSStat(t *testing.T) {
@@ -379,10 +378,8 @@ func TestFSMkdirBadInput(t *testing.T) {
 
 // POST 缺 CSRF 头 → 403（设计 5.7 的全局面板约束）。
 
-
 // 未登录的 POST：先 401（鉴权），CSRF 检查在它之后 —— 顺序错了会让
 // 未登录者通过 403/401 的差异探测出"哪些路径存在"。
-
 
 // ---------- POST /api/fs/rename ----------
 
@@ -577,6 +574,7 @@ func (s stubFiles) WriteText(context.Context, string, string) (filemgr.TextFile,
 func (s stubFiles) Thumb(context.Context, string) (filemgr.Thumbnail, error) {
 	return filemgr.Thumbnail{}, s.err
 }
+func (s stubFiles) DirSize(context.Context, string) (int64, error) { return 0, s.err }
 func (s stubFiles) BeginUpload(context.Context, filemgr.UploadInit) (filemgr.UploadState, error) {
 	return filemgr.UploadState{}, s.err
 }

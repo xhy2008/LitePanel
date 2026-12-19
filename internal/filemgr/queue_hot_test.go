@@ -31,19 +31,20 @@ func (e *hotEnv) quiesce(t testing.TB, ctx context.Context, n int) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	e.exec.release()
+	// done 任务已从 ListJobs 自动移除：全部跑完时列表为空。直接看
+	// GetJob 的终态更准确，避免列表过滤把"已完成"和"根本没提交"混在一起。
+	ids := append([]int64(nil), e.ids[len(e.ids)-n:]...)
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		jobs, err := e.svc.ListJobs(ctx, JobFilter{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := 0
-		for _, j := range jobs {
-			if j.State == JobDone {
-				done++
+		allDone := true
+		for _, id := range ids {
+			j, err := e.svc.GetJob(ctx, id)
+			if err != nil || j.State != JobDone {
+				allDone = false
+				break
 			}
 		}
-		if done == n {
+		if allDone {
 			return
 		}
 		time.Sleep(2 * time.Millisecond)
@@ -59,6 +60,7 @@ type hotEnv struct {
 	dir       string
 	clk       *fakeClock
 	submitted int
+	ids       []int64
 }
 
 func newHotEnv(t testing.TB, concurrency int) *hotEnv {
@@ -98,11 +100,13 @@ func (e *hotEnv) submit(t testing.TB, ctx context.Context, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
 		e.submitted++
-		if _, err := e.svc.CreateJob(ctx, JobInput{
+		j, err := e.svc.CreateJob(ctx, JobInput{
 			Op: OpDelete, Src: []string{e.mk(t, "job-"+itoa(e.submitted), "x")},
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
+		e.ids = append(e.ids, j.ID)
 	}
 }
 
@@ -163,18 +167,15 @@ func TestLowerConcurrencyDoesNotKillRunning(t *testing.T) {
 	e.svc.SetJobConcurrency(1)
 	// 立刻调低之后，在跑的 4 个任务不得被取消：放行后它们都要正常完成。
 	e.exec.release()
-	jobs, err := e.svc.ListJobs(ctx, JobFilter{})
-	if err != nil {
-		t.Fatal(err)
+	ids := append([]int64(nil), e.ids...)
+	if len(ids) != 4 {
+		t.Fatalf("应有 4 条任务，得 %d", len(ids))
 	}
-	if len(jobs) != 4 {
-		t.Fatalf("应有 4 条任务，得 %d", len(jobs))
-	}
-	for _, j := range jobs {
-		if j.State == JobCanceled {
-			t.Errorf("任务 %d 被并发数下调取消成了 canceled（正在复制的目录会留半成品）", j.ID)
+	for _, id := range ids {
+		got := waitState(t, e.svc, id, JobDone, 3*time.Second)
+		if got.State == JobCanceled {
+			t.Errorf("任务 %d 被并发数下调取消成了 canceled（正在复制的目录会留半成品）", id)
 		}
-		waitState(t, e.svc, j.ID, JobDone, 3*time.Second)
 	}
 }
 

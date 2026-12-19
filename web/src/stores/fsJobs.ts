@@ -39,7 +39,9 @@ export const useFsJobsStore = defineStore('fsJobs', {
         const { api } = getApi();
         const r = await api.get<{ jobs: JobRow[] | null }>('/api/fs/jobs');
         // 后端空列表回 []；但 null 会让视图里的 .map 整块炸成白屏。
-        this.items = r.jobs ?? [];
+        // 已完成（done）自动从任务列表移除：即使后端/旧缓存还带回来，
+        // 前端也不显示，刷新后不会再看到。
+        this.items = (r.jobs ?? []).filter((j) => j.state !== 'done');
         this.loaded = true;
         this.error = '';
       } catch (e) {
@@ -58,6 +60,12 @@ export const useFsJobsStore = defineStore('fsJobs', {
      * 平时根本碰不到。
      */
     applyProgress(p: JobProgress) {
+      // 任务完成即从列表移除（用户要求已完成任务自动消失）。
+      // 未知 id 的 done 推送不必重拉：它本来就不该出现在列表里。
+      if (p.state === 'done') {
+        this.items = this.items.filter((i) => i.id !== p.id);
+        return;
+      }
       const idx = this.items.findIndex((i) => i.id === p.id);
       if (idx < 0) {
         void this.load();

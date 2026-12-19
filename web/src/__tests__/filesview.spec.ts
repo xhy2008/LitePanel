@@ -29,11 +29,20 @@ const get = vi.fn();
 const post = vi.fn();
 const del = vi.fn();
 
-async function mk(listPage: ListPage = page(), opts: { url?: string; roots?: string[] } = {}) {
+async function mk(
+  listPage: ListPage = page(),
+  opts: { url?: string; roots?: string[]; dirSizes?: Record<string, number>; dirSizeError?: string } = {},
+) {
   get.mockImplementation(async (url: string) => {
     if (url.startsWith('/api/fs/roots')) return { roots: (opts.roots ?? ['/data']).map((p) => ({ path: p, device: 'x', fstype: 'ext4', total: 1, free: 1, used: 0, measured: true })) };
     if (url.startsWith('/api/fs/list')) return listPage;
     if (url.startsWith('/api/fs/trash')) return { items: [] };
+    if (url.startsWith('/api/fs/dirsize')) {
+      if (opts.dirSizeError) throw { code: 'fs_error', message: opts.dirSizeError };
+      const q = new URLSearchParams(url.slice(url.indexOf('?') + 1));
+      const p = q.get('path') ?? '';
+      return { size: opts.dirSizes?.[p] ?? 4096 };
+    }
     return {};
   });
   post.mockResolvedValue({ job_id: 7, id: 7, state: 'pending' });
@@ -144,6 +153,18 @@ describe('FilesView 加载', () => {
   it('空目录给出明确文案', async () => {
     const { w } = await mk(page({ entries: [], total: 0 }));
     expect(w.find('.muted').text()).toContain('空目录');
+  });
+
+  it('隐藏文件按钮旁显示当前目录文件（夹）数量', async () => {
+    const { w } = await mk(page({ dirs: 3, files: 7 }));
+    const count = w.find('.tools2 .count');
+    expect(count.exists()).toBe(true);
+    expect(count.text()).toBe('文件夹 3 · 文件 7');
+  });
+
+  it('后端未带计数时按当前列表兜底计算文件夹/文件数', async () => {
+    const { w } = await mk(page()); // entries: a.txt + sub
+    expect(w.find('.tools2 .count').text()).toBe('文件夹 1 · 文件 1');
   });
 });
 
@@ -593,29 +614,43 @@ describe('FilesView 属性面板', () => {
     expect(propsText(w)).not.toContain('octet-stream');
   });
 
-  // 目录的 size 是 inode 大小（几百字节），当成「大小」显示是骗人：用户会
-  // 以为一个万文件的目录只有几百字节。所以这一行干脆不给。
-  it('目录不给大小这一行', async () => {
-    const { w } = await mk();
+  // 目录的 size 是 inode 大小，不能直接用；改由后端 du 异步统计目录大小。
+  it('目录属性通过 /fs/dirsize 显示统计大小', async () => {
+    const { w } = await mk(page(), { dirSizes: { '/data/sub': 4096 } });
     await openProps(w, 1);
-    expect(propsText(w)).toContain('目录');
-    expect(propsText(w)).not.toContain('大小');
+    await flushPromises();
+    const t = propsText(w);
+    expect(t).toContain('目录');
+    expect(t).toContain('大小');
+    expect(t).toContain('4.0 KB');
+    expect(get).toHaveBeenCalledWith('/api/fs/dirsize?path=%2Fdata%2Fsub');
   });
 
-  it('多选给出条目数与文件总大小（目录不计入）', async () => {
+  it('目录大小统计失败时显示后端原因', async () => {
+    const { w } = await mk(page(), { dirSizeError: '权限不足，无法读取目录' });
+    await openProps(w, 1);
+    await flushPromises();
+    const t = propsText(w);
+    expect(t).toContain('统计失败');
+    expect(t).toContain('权限不足，无法读取目录');
+  });
+
+  it('多选给出条目数、文件总大小与目录大小', async () => {
     const { w } = await mk(
       page({ entries: [entry('a.txt', { size: 4096 }), entry('sub', { size: 3 * 1024 * 1024 })] }),
+      { dirSizes: { '/data/sub': 3 * 1024 * 1024 } },
     );
     await w.findAllComponents(FileRow)[0].find('.chk').trigger('click');
     await w.findAllComponents(FileRow)[1].find('.chk').trigger('click');
     await openProps(w, null);
+    await flushPromises();
     const t = propsText(w);
     expect(t).toContain('2 项');
-    // 只有 a.txt 计入。sub 的 inode 大小故意给到 3 MB：要是把目录也加进
-    // 来，总量就变成 3.0 MB —— 差一个量级，这个断言才咬得住。
     expect(t).toContain('4.0 KB');
-    expect(t).not.toContain('3.0 MB');
-    expect(t).toContain('目录大小未统计');
+    // 目录大小走向量统计，不再把 inode 大小（3MB 夹具）当目录大小；
+    // 这里 3MB 来自 dirsize mock，且标明 1 个目录。
+    expect(t).toContain('3.0 MB');
+    expect(t).toContain('1 个目录');
   });
 
   it('多选给出条目数与文件总大小', async () => {
@@ -629,9 +664,8 @@ describe('FilesView 属性面板', () => {
     expect(t).toContain('10 B');
   });
 
-  // 属性面板只读列表里已有的字段，不发任何请求：列表项本来就是 lstat 的
-  // 结果，再问一次后端只会多一次往返 + 一个能失败的环节。
-  it('属性面板不发任何请求', async () => {
+  // 普通文件属性只读列表里已有的字段，不发任何请求。
+  it('普通文件属性面板不发任何请求', async () => {
     const { w } = await mk();
     get.mockClear();
     await openProps(w, 0);

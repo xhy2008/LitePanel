@@ -548,3 +548,35 @@ func TestListModeIsLinkOwn(t *testing.T) {
 		t.Errorf("普通文件 mode 应以 - 开头: %q", modeF)
 	}
 }
+
+// 目录的文件（夹）数量：Dirs/Files 是过滤后的全量计数（不是当前页），
+// 前端顶部状态文本用它显示，不能只数已加载的一页。
+func TestListCountsDirsAndFiles(t *testing.T) {
+	dir := mkDir(t, "a.txt", "b.txt", "sub1/", "sub2/", ".hidden", ".hdir/")
+	p, err := List(context.Background(), dir, ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Dirs != 2 || p.Files != 2 {
+		t.Errorf("默认隐藏应 2 文件夹 + 2 文件, got dirs=%d files=%d", p.Dirs, p.Files)
+	}
+	if p.Total != p.Dirs+p.Files {
+		t.Errorf("Total 应等于 dirs+files: %d vs %d+%d", p.Total, p.Dirs, p.Files)
+	}
+	// 分页只取 1 条时，计数仍是整个目录的。
+	p1, err := List(context.Background(), dir, ListOptions{Size: 1, Sort: SortName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p1.Dirs != 2 || p1.Files != 2 {
+		t.Errorf("分页不影响目录计数, got dirs=%d files=%d", p1.Dirs, p1.Files)
+	}
+	// 显示隐藏后隐藏目录/文件也计入
+	p2, err := List(context.Background(), dir, ListOptions{Hidden: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p2.Dirs != 3 || p2.Files != 3 {
+		t.Errorf("显示隐藏应 3 文件夹 + 3 文件, got dirs=%d files=%d", p2.Dirs, p2.Files)
+	}
+}

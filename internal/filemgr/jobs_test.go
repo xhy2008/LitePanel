@@ -207,7 +207,8 @@ func TestJobListOrderAndFilter(t *testing.T) {
 	if len(jobs) != 3 || jobs[0].ID != ids[2] || jobs[2].ID != ids[0] {
 		t.Fatalf("应按 id 倒序: %v", idsOf(jobs))
 	}
-	// 把中间那个跑完
+	// 把中间那个跑完：done 自动从任务列表移除（刷新也不能再出现），
+	// 但行本身还在，GetJob 仍能读到 done 供取消判定与通知使用。
 	if err := e.svc.finishJob(context.Background(), ids[1], JobDone, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -218,9 +219,16 @@ func TestJobListOrderAndFilter(t *testing.T) {
 	if len(running) != 2 {
 		t.Errorf("按 pending 筛应 2 条, got %d", len(running))
 	}
+	all, _ := e.svc.ListJobs(context.Background(), JobFilter{})
+	if len(all) != 2 {
+		t.Errorf("done 任务应从列表移除, got %v", idsOf(all))
+	}
 	done, _ := e.svc.ListJobs(context.Background(), JobFilter{State: JobDone})
-	if len(done) != 1 || done[0].ID != ids[1] {
-		t.Errorf("按 done 筛不对: %v", idsOf(done))
+	if len(done) != 0 {
+		t.Errorf("按 done 筛也应空（已完成自动移除）, got %v", idsOf(done))
+	}
+	if j, err := e.svc.GetJob(context.Background(), ids[1]); err != nil || j.State != JobDone {
+		t.Errorf("done 行本身在重启清理前仍可读: state=%s err=%v", j.State, err)
 	}
 }
 
@@ -910,13 +918,12 @@ func TestReconcileJobsKeepsOtherTerminalStates(t *testing.T) {
 	}
 }
 
-// 同一次运行内，done 行必须留在库里可读。
+// 同一次运行内，done 行仍留在库里可读，但不再出现在任何列表里。
 //
-// M6-T8 的验收场景（30% 时关浏览器，5 分钟后回来看结果）依赖这一点：
-// 面板没重启，抽屉要能显示"已完成"；文件页的列表刷新也靠读到这一行。
-// 清理只发生在启动对账，不在 finishJob 里 —— 在 finalize 里顺手 DELETE
-// 会把抽屉的完成通知一起删掉（notifyJob 靠重读那一行拼推送）。
-func TestJobDoneStaysListableWithinSession(t *testing.T) {
+// 行保留到启动对账：finishJob 的 done 推送靠 notifyJob 重读这一行，
+// 删了通知就推不出去；GetJob 也要能读到（取消已结束任务需据状态回 409）。
+// 列表则从 ListJobs 就过滤掉 done，刷新页面也不会再看到已完成任务。
+func TestJobDoneHiddenFromListButRowReadableWithinSession(t *testing.T) {
 	e := newJobEnv(t)
 	j, _ := e.svc.CreateJob(context.Background(), JobInput{
 		Op: OpDelete, Src: []string{e.mk(t, "x.txt", "x")},
@@ -926,6 +933,13 @@ func TestJobDoneStaysListableWithinSession(t *testing.T) {
 	}
 	got, _ := e.svc.GetJob(context.Background(), j.ID)
 	if got.State != JobDone {
-		t.Errorf("同一进程内 done 必须还在, got %s", got.State)
+		t.Errorf("同一进程内 done 行必须还在, got %s", got.State)
+	}
+	list, err := e.svc.ListJobs(context.Background(), JobFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Errorf("done 任务不该出现在列表里: %v", idsOf(list))
 	}
 }

@@ -8,6 +8,8 @@ import { LanguageDescription, type LanguageSupport } from '@codemirror/language'
 import { languages } from '@codemirror/language-data';
 import type { Extension } from '@codemirror/state';
 import VueEasyLightbox from 'vue-easy-lightbox';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import { downloadUrl, rawUrl, readText, writeText } from '../../api/files';
 
 // 在线查看 / 简单编辑（图片、视频、文本）。
@@ -56,8 +58,18 @@ const original = ref('');
 const content = ref('');
 const langSupport = shallowRef<LanguageSupport | null>(null);
 const confirmDiscard = ref(false);
+// Markdown 没有独立的 MIME（后端按内容识别仍是 text/plain），只能用文件名
+// 与 CodeMirror 语言匹配来认出它；认出来后允许在"编辑/渲染"间切换。
+const isMarkdown = ref(false);
+const renderMode = ref(false);
 
 const dirty = computed(() => props.kind === 'text' && content.value !== original.value);
+
+const renderedMarkdown = computed(() => {
+  if (!isMarkdown.value) return '';
+  const html = marked.parse(content.value, { async: false });
+  return DOMPurify.sanitize(html);
+});
 
 const extensions = computed(() => {
   const out: Extension[] = [basicSetup, oneDark];
@@ -88,10 +100,13 @@ async function loadText() {
   // 语法高亮失败不能挡住编辑：拿不到语言包就按纯文本打开。
   try {
     const desc = LanguageDescription.matchFilename(languages, props.name);
+    isMarkdown.value = !!desc && /markdown/i.test(desc.name);
     if (desc) langSupport.value = await desc.load();
   } catch {
     langSupport.value = null;
   }
+  // language-data 被裁剪/匹配不到时按常见 Markdown 扩展名兜底。
+  if (!isMarkdown.value) isMarkdown.value = /\.(md|markdown|mdown|mkd)$/i.test(props.name);
 }
 
 async function save() {
@@ -266,6 +281,9 @@ function onImageKey(e: KeyboardEvent) {
         </div>
         <div class="fv-actions">
           <template v-if="props.kind === 'text' && loaded">
+            <button v-if="isMarkdown" class="fv-btn md-toggle" @click="renderMode = !renderMode">
+              {{ renderMode ? '编辑' : '渲染' }}
+            </button>
             <button class="fv-btn primary" :disabled="!dirty || saving" @click="save">
               {{ saving ? '保存中…' : '保存' }}
             </button>
@@ -316,6 +334,7 @@ function onImageKey(e: KeyboardEvent) {
         </div>
         <div v-else-if="loaded" class="fv-editor">
           <Codemirror
+            v-show="!(isMarkdown && renderMode)"
             v-model="content"
             :extensions="extensions"
             :autofocus="true"
@@ -323,6 +342,7 @@ function onImageKey(e: KeyboardEvent) {
             :tab-size="2"
             :style="{ height: '100%' }"
           />
+          <div v-if="isMarkdown && renderMode" class="fv-markdown" v-html="renderedMarkdown"></div>
         </div>
       </div>
     </div>
@@ -473,8 +493,100 @@ function onImageKey(e: KeyboardEvent) {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   /* 手机上留一点底边，避免最后一行贴在手势条上 */
   padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.fv-markdown {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+  word-break: break-word;
+}
+.fv-markdown :deep(h1),
+.fv-markdown :deep(h2),
+.fv-markdown :deep(h3),
+.fv-markdown :deep(h4) {
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.fv-markdown :deep(h1) {
+  font-size: 20px;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: 6px;
+}
+.fv-markdown :deep(h2) {
+  font-size: 17px;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: 4px;
+}
+.fv-markdown :deep(h3) {
+  font-size: 15px;
+}
+.fv-markdown :deep(p),
+.fv-markdown :deep(ul),
+.fv-markdown :deep(ol),
+.fv-markdown :deep(blockquote),
+.fv-markdown :deep(pre),
+.fv-markdown :deep(table) {
+  margin: 0.6em 0;
+}
+.fv-markdown :deep(ul),
+.fv-markdown :deep(ol) {
+  padding-left: 1.5em;
+}
+.fv-markdown :deep(blockquote) {
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+  color: var(--text-dim);
+}
+.fv-markdown :deep(code) {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: var(--card-2);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.fv-markdown :deep(pre) {
+  background: var(--card-2);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.fv-markdown :deep(pre code) {
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+}
+.fv-markdown :deep(table) {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.fv-markdown :deep(th),
+.fv-markdown :deep(td) {
+  border: 1px solid var(--border);
+  padding: 5px 9px;
+}
+.fv-markdown :deep(img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.fv-markdown :deep(a) {
+  color: var(--accent);
+}
+.fv-markdown :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
 }
 .fv-editor :deep(.cm-editor) {
   height: 100%;

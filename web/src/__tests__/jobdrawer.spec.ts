@@ -106,7 +106,7 @@ async function openDrawer(items: JobRow[] = []) {
 describe('JobDrawer', () => {
   // 挂载就拉一次，与开没开无关：角标要显示"几个进行中"，那需要数据。
   it('挂载即拉列表；打开后渲染任务', async () => {
-    const { w, api } = await openDrawer([row({ entries_done: 3 }), row({ id: 2, op: 'copy', state: 'done' })]);
+    const { w, api } = await openDrawer([row({ entries_done: 3 }), row({ id: 2, op: 'copy', state: 'failed' })]);
     expect(api.get).toHaveBeenCalledWith('/api/fs/jobs');
     expect(w.text()).toContain('删除');
     expect(w.text()).toContain('复制');
@@ -127,7 +127,7 @@ describe('JobDrawer', () => {
   // 只有 pending/running 有取消按钮：给一条已完成的任务挂"取消"，
   // 点下去后端回 409，用户只会以为面板坏了。
   it('终态任务没有取消按钮', async () => {
-    const { w } = await openDrawer([row({ state: 'done' })]);
+    const { w } = await openDrawer([row({ state: 'failed' })]);
     expect(w.find('.job-cancel').exists()).toBe(false);
   });
 
@@ -156,6 +156,12 @@ describe('JobDrawer', () => {
   it('没有任务时显示空态而不是空白', async () => {
     const { w } = await openDrawer([]);
     expect(w.find('.job-empty').exists()).toBe(true);
+  });
+
+  it('已完成任务不出现在任务列表里', async () => {
+    const { w } = await openDrawer([row({ id: 1, state: 'done' }), row({ id: 2, state: 'running' })]);
+    expect(w.text()).not.toContain('已完成');
+    expect(w.findAll('.job-row')).toHaveLength(1);
   });
 });
 

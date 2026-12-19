@@ -23,6 +23,9 @@ export interface ListPage {
   page: number;
   size: number;
   total: number;
+  /** 过滤后的整个目录的文件夹/文件数量（不是本页）；旧服务可能缺省。 */
+  dirs?: number;
+  files?: number;
   entries: FsEntry[];
 }
 
@@ -160,6 +163,14 @@ export interface FsTextSaved {
   path: string;
   size: number;
   mtime: number;
+}
+
+/** 用后端 du 统计目录大小（字节）；用于属性对话框。 */
+export async function dirSize(path: string): Promise<number> {
+  const { api } = getApi();
+  const r = await api.get<{ size: number }>(`/api/fs/dirsize?path=${encodeURIComponent(path)}`);
+  if (typeof r?.size !== 'number') throw new Error('目录大小响应格式不正确');
+  return r.size;
 }
 
 /** 读取文本文件内容（后端拒绝非 UTF-8 / 超过 2 MiB 的文件）。 */
