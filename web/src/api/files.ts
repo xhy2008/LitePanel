@@ -1,3 +1,5 @@
+import { getApi } from './inject';
+
 // 与后端 internal/filemgr 的 Entry/ListPage/Root/TrashItem 一一对应。
 // 字段名保持 snake_case 同名（与 services.ts / fsJobs.ts 同一条理由：
 // HTTP 与 WS 序列化的是同一个 Go 类型，前端自己改名就会与其中一边漂移）。
@@ -137,6 +139,74 @@ export function mtimeLabel(epochSec: number, now = Date.now()): string {
  */
 export function downloadUrl(path: string): string {
   return `/api/fs/download?path=${encodeURIComponent(path)}`;
+}
+
+/**
+ * 在线预览原始字节（图片/视频的 <img>/<video> 直连）。
+ * 后端回 inline + Content-Type，视频拖动进度条靠 ServeContent 的 Range。
+ */
+export function rawUrl(path: string): string {
+  return `/api/fs/raw?path=${encodeURIComponent(path)}`;
+}
+
+export interface FsTextFile {
+  path: string;
+  content: string;
+  size: number;
+  mtime: number;
+}
+
+export interface FsTextSaved {
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+/** 读取文本文件内容（后端拒绝非 UTF-8 / 超过 2 MiB 的文件）。 */
+export async function readText(path: string): Promise<FsTextFile> {
+  const { api } = getApi();
+  return api.get<FsTextFile>(`/api/fs/text?path=${encodeURIComponent(path)}`);
+}
+
+/** 覆盖保存文本文件内容。 */
+export async function writeText(path: string, content: string): Promise<FsTextSaved> {
+  const { api } = getApi();
+  return api.put<FsTextSaved>('/api/fs/text', { path, content });
+}
+
+export type PreviewKind = 'image' | 'video' | 'text';
+
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico'];
+const VIDEO_EXT = ['mp4', 'webm', 'mkv', 'mov', 'avi', 'm4v'];
+const TEXT_EXT = [
+  'txt', 'md', 'markdown', 'log', 'csv', 'tsv', 'conf', 'cfg', 'ini', 'env',
+  'yaml', 'yml', 'toml', 'json', 'js', 'mjs', 'cjs', 'ts', 'vue', 'css', 'scss',
+  'html', 'htm', 'xml', 'sql', 'py', 'go', 'sh', 'bash', 'zsh', 'c', 'h', 'cpp',
+  'java', 'rs', 'php', 'rb', 'service', 'sh', 'dockerfile', 'makefile',
+];
+const TEXT_NAMES = ['makefile', 'dockerfile', 'readme', 'license', 'changelog'];
+
+/**
+ * 前端按 mime/扩展名判断该用哪种查看器（与文件图标、属性文案同一套口径）。
+ * null = 不支持在线查看，只能下载。
+ */
+export function previewKind(e: FsEntry): PreviewKind | null {
+  if (e.is_dir) return null;
+  const mime = (e.mime || '').toLowerCase();
+  const lower = e.name.toLowerCase();
+  const ext = lower.includes('.') ? lower.split('.').pop()! : '';
+  if (mime.startsWith('image/') || IMAGE_EXT.includes(ext)) return 'image';
+  if (mime.startsWith('video/') || VIDEO_EXT.includes(ext)) return 'video';
+  if (
+    mime.startsWith('text/') ||
+    ['application/json', 'application/yaml', 'application/toml', 'application/sql',
+      'application/xml', 'application/javascript'].includes(mime) ||
+    TEXT_EXT.includes(ext) ||
+    TEXT_NAMES.includes(lower)
+  ) {
+    return 'text';
+  }
+  return null;
 }
 
 /**

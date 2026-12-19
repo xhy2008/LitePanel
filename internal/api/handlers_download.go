@@ -123,6 +123,13 @@ func contentDisposition(name string) string {
 	return "attachment; filename=\"" + fb.String() + "\"; filename*=UTF-8''" + ext.String()
 }
 
+// inlineDisposition 与 contentDisposition 同一套编码，只是处置类型为
+// inline（在线查看图片/视频时浏览器必须就地渲染，不能触发下载）。
+func inlineDisposition(name string) string {
+	s := contentDisposition(name)
+	return "inline" + strings.TrimPrefix(s, "attachment")
+}
+
 // 打包下载（设计 8.3：多选→ zip 流，不落临时文件）。
 //
 // ?path= 可以重复多次，前端把选中的行原样传上来即可 —— URL 里放列表下标

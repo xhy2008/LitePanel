@@ -39,6 +39,21 @@ describe('menuItemsFor', () => {
     expect(keys(it)).not.toContain('download');
   });
 
+  it('可预览的单文件有"查看"且排在最前（文本标成查看/编辑）', () => {
+    const txt = menuItemsFor(ctx({ entry: file, preview: 'text' }));
+    expect(keys(txt)[0]).toBe('view');
+    expect(find(txt, 'view')?.label).toBe('查看/编辑');
+    const img = menuItemsFor(ctx({ entry: file, preview: 'image' }));
+    expect(find(img, 'view')?.label).toBe('查看');
+    expect(find(img, 'view')?.icon).toBe('image');
+  });
+
+  it('不可预览、多选或目录不出现"查看"', () => {
+    expect(keys(menuItemsFor(ctx({ entry: file, preview: null })))).not.toContain('view');
+    expect(keys(menuItemsFor(ctx({ entry: file, preview: 'text', multi: true })))).not.toContain('view');
+    expect(keys(menuItemsFor(ctx({ entry: dir, preview: 'text' })))).not.toContain('view');
+  });
+
   // "粘贴"必须始终存在：整个隐藏会让用户以为面板不支持粘贴。
   it('剪贴板有内容时粘贴可用，没有时禁用而不是藏起来', () => {
     const on = menuItemsFor(ctx({ hasClip: true }));
@@ -102,7 +117,7 @@ describe('menuItemsFor', () => {
   it('所有可能出现的图标都有图形', () => {
     const seen = new Set<string>();
     for (const c of [
-      ctx({ entry: file, hasClip: true }),
+      ctx({ entry: file, hasClip: true, preview: 'text' }),
       ctx({ entry: dir, multi: true, selectedCount: 2 }),
       ctx({ entry: null, selectedCount: 0 }),
     ]) {

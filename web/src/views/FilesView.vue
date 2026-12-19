@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppIcon from '../components/AppIcon.vue';
 import Sheet from '../components/services/Sheet.vue';
@@ -15,8 +15,8 @@ import type { MenuItem } from '../components/files/ContextMenu.vue';
 import { useFilesStore } from '../stores/files';
 import { useUploadsStore } from '../stores/uploads';
 import { useFsJobsStore } from '../stores/fsJobs';
-import { downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel } from '../api/files';
-import type { FsEntry, SortKey } from '../api/files';
+import { downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel, previewKind } from '../api/files';
+import type { FsEntry, PreviewKind, SortKey } from '../api/files';
 import type { ConflictPolicy } from '../api/upload';
 
 // 文件管理主视图（设计 8.1–8.6 的汇合点）。
@@ -25,6 +25,9 @@ import type { ConflictPolicy } from '../api/upload';
 // 上传协议在即 stores/uploads,菜单项规则在 fsMenu。视图只做三件事：
 // 把用户手势翻译成 store 调用、把 store 状态渲染出来、以及处理只有
 // "同时看着屏幕"才知道的交互（滚动分页、菜单定位、拖放）。
+// 查看器（CodeMirror + 灯箱）按需加载：不点查看就不下载编辑器代码。
+const FileViewer = defineAsyncComponent(() => import('../components/files/FileViewer.vue'));
+
 const store = useFilesStore();
 const uploads = useUploadsStore();
 const jobs = useFsJobsStore();
@@ -50,6 +53,29 @@ function onRowOpen(e: FsEntry) {
   }
   // 单击文件即选中（手机端的设计：没有"打开方式"这个中间态）。
   store.toggleSelect(e.name);
+}
+
+// ---- 在线查看 / 编辑 ----
+
+const viewing = ref<{ path: string; name: string; kind: PreviewKind } | null>(null);
+
+function openViewer(e: FsEntry) {
+  const kind = previewKind(e);
+  if (!kind) return;
+  viewing.value = { path: joinPath(store.dir, e.name), name: e.name, kind };
+}
+
+function onRowDbl(e: FsEntry) {
+  if (e.is_dir) {
+    void store.open(joinPath(store.dir, e.name));
+    return;
+  }
+  openViewer(e);
+}
+
+// 保存后盘上的大小/时间变了，列表里那一行要跟着更新。
+function onViewerSaved() {
+  if (store.dir) void store.open(store.dir);
 }
 
 // 滚动分页：到底部附近就追下一页。用滚动位置而不是 IntersectionObserver
@@ -95,6 +121,7 @@ function openMenu(e: FsEntry | null, x: number, y: number) {
       hasClip: store.canPaste,
       multi: selectedCount > 1,
       canOpenTerminal: true,
+      preview: e ? previewKind(e) : null,
     }),
     x,
     y,
@@ -118,6 +145,9 @@ async function onPick(key: string) {
   switch (key) {
     case 'open':
       if (t?.is_dir) void store.open(joinPath(store.dir, t.name));
+      break;
+    case 'view':
+      if (t && !t.is_dir) openViewer(t);
       break;
     case 'download':
       download(targets);
@@ -207,6 +237,19 @@ function jobsOpenHint() {
 // ---- 选择栏 ----
 
 const selectionLabel = computed(() => `${store.selected.length} 项`);
+
+// 选择栏上的"查看"只在单选一个可预览文件时出现。
+const singlePreview = computed(() => {
+  if (store.selected.length !== 1) return null;
+  const e = store.entries.find((x) => x.name === store.selected[0]);
+  if (!e) return null;
+  const kind = previewKind(e);
+  return kind ? { entry: e, kind } : null;
+});
+
+function openSinglePreview() {
+  if (singlePreview.value) openViewer(singlePreview.value.entry);
+}
 
 function cutPathsOf(paths: string[]): boolean {
   return !!store.clip && store.clip.mode === 'cut' && store.clip.paths.some((p) => paths.includes(p));
@@ -471,6 +514,7 @@ onUnmounted(() => {
             :selected="store.selected.includes(e.name)"
             :cut="cutPathsOf([joinPath(store.dir, e.name)])"
             @open="onRowOpen"
+            @openfile="onRowDbl"
             @toggle="store.toggleSelect(e.name)"
             @menu="onRowMenu"
           />
@@ -482,6 +526,9 @@ onUnmounted(() => {
     <div v-if="store.selected.length" class="selbar">
       <span>{{ selectionLabel }}</span>
       <button class="tb" @click="store.selectAll()">{{ store.allSelected ? '取消全选' : '全选' }}</button>
+      <button v-if="singlePreview" class="tb" @click="openSinglePreview">
+        {{ singlePreview.kind === 'text' ? '查看/编辑' : '查看' }}
+      </button>
       <button class="tb" @click="store.setClip('cut')">剪切</button>
       <button class="tb" @click="store.setClip('copy')">复制</button>
       <button class="tb" @click="download(store.selectedPaths)">下载</button>
@@ -550,6 +597,15 @@ onUnmounted(() => {
     </Sheet>
 
     <TrashPanel v-if="trashOpen" @close="trashOpen = false" />
+
+    <FileViewer
+      v-if="viewing"
+      :path="viewing.path"
+      :name="viewing.name"
+      :kind="viewing.kind"
+      @close="viewing = null"
+      @saved="onViewerSaved"
+    />
   </div>
 </template>
 

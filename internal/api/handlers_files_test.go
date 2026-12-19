@@ -568,6 +568,12 @@ func (s stubFiles) Open(context.Context, string) (filemgr.Opened, error) {
 	return filemgr.Opened{}, s.err
 }
 func (s stubFiles) Zip(context.Context, []string, io.Writer) error { return s.err }
+func (s stubFiles) ReadText(context.Context, string) (filemgr.TextFile, error) {
+	return filemgr.TextFile{}, s.err
+}
+func (s stubFiles) WriteText(context.Context, string, string) (filemgr.TextFile, error) {
+	return filemgr.TextFile{}, s.err
+}
 func (s stubFiles) BeginUpload(context.Context, filemgr.UploadInit) (filemgr.UploadState, error) {
 	return filemgr.UploadState{}, s.err
 }

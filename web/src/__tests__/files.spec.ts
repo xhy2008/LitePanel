@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AppIcon from '../components/AppIcon.vue';
 import { hasIcon } from '../components/iconPaths';
@@ -11,7 +11,12 @@ import {
   listQuery,
   iconFor,
   typeLabel,
+  previewKind,
+  rawUrl,
+  readText,
+  writeText,
 } from '../api/files';
+import { setApi, resetApi } from '../api/inject';
 import type { FsEntry } from '../api/files';
 
 function e(name: string, over: Partial<FsEntry> = {}): FsEntry {
@@ -216,5 +221,46 @@ describe('iconFor', () => {
       const w = mount(AppIcon, { props: { name: n } });
       expect(w.findAll('path').length, `图标 ${n} 画不出任何路径`).toBeGreaterThan(0);
     }
+  });
+});
+
+
+describe('previewKind', () => {
+  const f = (name: string, over: Partial<FsEntry> = {}): FsEntry => ({
+    name, is_dir: false, is_symlink: false, size: 1, mtime: 0, mime: '', mode: '-rw-r--r--', ...over,
+  });
+  it('按 mime 识别图片/视频/文本', () => {
+    expect(previewKind(f('x', { mime: 'image/png' }))).toBe('image');
+    expect(previewKind(f('x', { mime: 'video/mp4' }))).toBe('video');
+    expect(previewKind(f('x', { mime: 'text/plain' }))).toBe('text');
+    expect(previewKind(f('x', { mime: 'application/json' }))).toBe('text');
+  });
+  it('mime 缺失时按常见扩展名兜底', () => {
+    expect(previewKind(f('a.JPG'))).toBe('image');
+    expect(previewKind(f('a.mkv'))).toBe('video');
+    expect(previewKind(f('a.conf'))).toBe('text');
+    expect(previewKind(f('Makefile'))).toBe('text');
+  });
+  it('目录与二进制类型不支持在线查看', () => {
+    expect(previewKind(f('sub', { is_dir: true }))).toBeNull();
+    expect(previewKind(f('a.zip', { mime: 'application/zip' }))).toBeNull();
+  });
+});
+
+describe('rawUrl / 文本 API', () => {
+  it('rawUrl 编码路径中的特殊字符', () => {
+    expect(rawUrl('/data/照片 1.png')).toBe('/api/fs/raw?path=%2Fdata%2F%E7%85%A7%E7%89%87%201.png');
+  });
+  it('readText / writeText 路径与请求体正确', async () => {
+    const get = vi.fn(async () => ({ path: '/a.txt', content: 'hi', size: 2, mtime: 1 }));
+    const put = vi.fn(async () => ({ path: '/a.txt', size: 3, mtime: 2 }));
+    resetApi();
+    setApi({ get, put } as never, vi.fn() as never);
+    const tf = await readText('/data/a b.txt');
+    expect(get).toHaveBeenCalledWith('/api/fs/text?path=%2Fdata%2Fa%20b.txt');
+    expect(tf.content).toBe('hi');
+    const saved = await writeText('/data/a b.txt', 'new');
+    expect(put).toHaveBeenCalledWith('/api/fs/text', { path: '/data/a b.txt', content: 'new' });
+    expect(saved.size).toBe(3);
   });
 });

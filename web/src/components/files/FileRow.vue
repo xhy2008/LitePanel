@@ -20,6 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [entry: FsEntry];
+  openfile: [entry: FsEntry];
   toggle: [entry: FsEntry];
   menu: [entry: FsEntry, x: number, y: number];
 }>();
@@ -92,6 +93,7 @@ function onContextMenu(e: MouseEvent) {
     :class="{ sel: selected, cut }"
     role="button"
     @click="onClick"
+    @dblclick="emit('openfile', entry)"
     @contextmenu="onContextMenu"
     @touchstart.passive="onPressStart"
     @touchmove.passive="onPressMove"

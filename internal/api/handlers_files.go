@@ -29,6 +29,8 @@ type Files interface {
 	Rename(ctx context.Context, from, to string) error
 	Roots(ctx context.Context) ([]filemgr.Root, error)
 	Open(ctx context.Context, path string) (filemgr.Opened, error)
+	ReadText(ctx context.Context, path string) (filemgr.TextFile, error)
+	WriteText(ctx context.Context, path, content string) (filemgr.TextFile, error)
 	Zip(ctx context.Context, paths []string, w io.Writer) error
 
 	// 上传四件套（设计 8.2）。BeginUpload 建立或恢复会话；PutChunk 收块
@@ -232,6 +234,10 @@ func writeFSError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
 	case errors.Is(err, filemgr.ErrNotDirectory):
 		writeError(w, http.StatusBadRequest, "not_directory", err.Error())
+	case errors.Is(err, filemgr.ErrTextTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", err.Error())
+	case errors.Is(err, filemgr.ErrNotText):
+		writeError(w, http.StatusUnsupportedMediaType, "not_text", err.Error())
 	case errors.Is(err, filemgr.ErrIsDirectory):
 		// 与 ErrNotDirectory 是两个方向相反的判断，不能合并成一个错误：
 		// 那句提示的意思正好相反，合并的话必有一侧对用户说反话。
