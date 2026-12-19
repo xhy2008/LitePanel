@@ -574,6 +574,9 @@ func (s stubFiles) ReadText(context.Context, string) (filemgr.TextFile, error) {
 func (s stubFiles) WriteText(context.Context, string, string) (filemgr.TextFile, error) {
 	return filemgr.TextFile{}, s.err
 }
+func (s stubFiles) Thumb(context.Context, string) (filemgr.Thumbnail, error) {
+	return filemgr.Thumbnail{}, s.err
+}
 func (s stubFiles) BeginUpload(context.Context, filemgr.UploadInit) (filemgr.UploadState, error) {
 	return filemgr.UploadState{}, s.err
 }

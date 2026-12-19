@@ -31,6 +31,7 @@ type Files interface {
 	Open(ctx context.Context, path string) (filemgr.Opened, error)
 	ReadText(ctx context.Context, path string) (filemgr.TextFile, error)
 	WriteText(ctx context.Context, path, content string) (filemgr.TextFile, error)
+	Thumb(ctx context.Context, path string) (filemgr.Thumbnail, error)
 	Zip(ctx context.Context, paths []string, w io.Writer) error
 
 	// 上传四件套（设计 8.2）。BeginUpload 建立或恢复会话；PutChunk 收块

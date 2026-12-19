@@ -1,7 +1,7 @@
 # litepanel
 
 单二进制服务器管理面板：终端 / 文件 / 快捷命令 / 下载 / 设置 五个标签页 +
-右栏资源仪表。文件页支持图片/视频在线查看与 UTF-8 文本查看/编辑（无需下载）。
+右栏资源仪表。文件页支持图片/视频/音频在线查看、UTF-8 文本查看/编辑；文件列表为图片/视频/音频显示缩略图（视频缩略图需 ffmpeg，音频取内嵌专辑封面）。
 前端产物 `go:embed` 进二进制，目标机上没有 Node。
 
 - 目标环境：Ubuntu 24.04+（systemd、root）、任意架构
@@ -11,7 +11,7 @@
 
 ```bash
 git clone https://github.com/xhy2008/LitePanel && cd LitePanel
-sudo apt install -y build-essential golang-go tmux aria2 nodejs npm
+sudo apt install -y build-essential golang-go tmux aria2 nodejs npm ffmpeg
 make web && make build          # 前端产物 → 嵌入 → bin/litepanel
 sudo ./deploy/install.sh        # 也可 make install
 ```

@@ -156,11 +156,11 @@ describe('FilesView 浏览', () => {
     expect(String(get.mock.calls[0][0])).toContain('path=%2Fdata%2Fsub');
   });
 
-  // 手机端"点文件即打开"会让多选变成不可能（想勾第二个必须先返回）。
-  it('点文件是选中，不是打开', async () => {
+  // 勾选只走左侧圆圈；行本体点击留给"查看"。
+  it('点圆圈才是选中文件', async () => {
     const { w } = await mk();
     const store = useFilesStore();
-    await w.findAllComponents(FileRow)[0].find('.row').trigger('click');
+    await w.findAllComponents(FileRow)[0].find('.chk').trigger('click');
     expect(store.selected).toEqual(['a.txt']);
   });
 

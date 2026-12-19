@@ -51,8 +51,13 @@ function onRowOpen(e: FsEntry) {
     void store.open(joinPath(store.dir, e.name));
     return;
   }
-  // 单击文件即选中（手机端的设计：没有"打开方式"这个中间态）。
-  store.toggleSelect(e.name);
+  // 行本体点击 = 在线查看（勾选只走左侧圆圈）。不支持预览的文件给出
+  // 明确提示，而不是像以前那样"点了只是选中"。
+  if (previewKind(e)) {
+    openViewer(e);
+    return;
+  }
+  showHint('该文件不支持在线查看，可长按或右键下载');
 }
 
 // ---- 在线查看 / 编辑 ----
@@ -63,14 +68,6 @@ function openViewer(e: FsEntry) {
   const kind = previewKind(e);
   if (!kind) return;
   viewing.value = { path: joinPath(store.dir, e.name), name: e.name, kind };
-}
-
-function onRowDbl(e: FsEntry) {
-  if (e.is_dir) {
-    void store.open(joinPath(store.dir, e.name));
-    return;
-  }
-  openViewer(e);
 }
 
 // 保存后盘上的大小/时间变了，列表里那一行要跟着更新。
@@ -512,9 +509,9 @@ onUnmounted(() => {
             :key="e.name"
             :entry="e"
             :selected="store.selected.includes(e.name)"
+            :path="joinPath(store.dir, e.name)"
             :cut="cutPathsOf([joinPath(store.dir, e.name)])"
             @open="onRowOpen"
-            @openfile="onRowDbl"
             @toggle="store.toggleSelect(e.name)"
             @menu="onRowMenu"
           />

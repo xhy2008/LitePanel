@@ -98,6 +98,10 @@ type Service struct {
 	// 挂在 Service 上而不是包级变量：包级锁会把无关面板实例（测试里
 	// 每个面板一个）串到同一把锁上，排查阻塞时非常误导。
 	uploadMu sync.Mutex
+
+	// 缩略图内存缓存（键：路径+mtime+大小）。见 thumb.go。
+	thumbMu    sync.Mutex
+	thumbCache map[string]Thumbnail
 }
 
 // Options 是装配参数。零值可用（procDir 默认 "/proc"）。

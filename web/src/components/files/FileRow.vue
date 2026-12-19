@@ -1,29 +1,38 @@
 <script setup lang="ts">
-import { onUnmounted } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import AppIcon from '../AppIcon.vue';
-import { iconFor, sizeLabel, mtimeLabel } from '../../api/files';
+import { iconFor, sizeLabel, mtimeLabel, hasThumbnail, thumbUrl } from '../../api/files';
 import type { FsEntry } from '../../api/files';
 
 // 文件列表的一行。
 //
 // 点击行为分成两套，这是手机端文件管理最容易做错的地方：
-//   · 行本体点击 = 进入目录（目录）/ 选中（文件）
-//   · 左侧圆圈 = 多选勾选
-// 手机端如果"单击即打开"，多选就变成不可能（想勾第二个必须先返回），
-// 所以圆圈这个独立勾选目标必须存在。
+//   · 行本体点击 = 进入目录（目录）/ 在线查看（文件）
+//   · 左侧圆圈 = 勾选（唯一的多选入口）
+// 手机端如果"单击即选中"，想查看文件就得双击或先选中再点按钮；
+// 所以圆圈这个独立勾选目标必须存在，而行的其余区域都归"查看"。
 const props = defineProps<{
   entry: FsEntry;
   selected: boolean;
+  /** 完整路径（缩略图接口要它）；空串时不显示缩略图。 */
+  path?: string;
   /** 剪切态（剪贴板里的 cut 项）：整行压暗："这东西要被移走了"。 */
   cut?: boolean;
 }>();
 
 const emit = defineEmits<{
   open: [entry: FsEntry];
-  openfile: [entry: FsEntry];
   toggle: [entry: FsEntry];
   menu: [entry: FsEntry, x: number, y: number];
 }>();
+
+// 缩略图加载失败（没封面 / 没装 ffmpeg / 不支持的图片格式）就退回类型图标。
+const thumbFailed = ref(false);
+watch(
+  () => [props.path, props.entry.name, props.entry.mime],
+  () => (thumbFailed.value = false),
+);
+const showThumb = () => !!props.path && hasThumbnail(props.entry) && !thumbFailed.value;
 
 // 长按阈值：与移动端惯例一致（~500ms）。太短会让普通点击误弹菜单,
 // 太长则不像长按。
@@ -93,7 +102,6 @@ function onContextMenu(e: MouseEvent) {
     :class="{ sel: selected, cut }"
     role="button"
     @click="onClick"
-    @dblclick="emit('openfile', entry)"
     @contextmenu="onContextMenu"
     @touchstart.passive="onPressStart"
     @touchmove.passive="onPressMove"
@@ -109,7 +117,18 @@ function onContextMenu(e: MouseEvent) {
     >
       <AppIcon v-if="selected" name="check" :size="13" />
     </div>
-    <AppIcon class="ic" :name="iconFor(entry)" :size="20" />
+    <div class="thumbwrap">
+      <img
+        v-if="showThumb()"
+        class="thumb"
+        :src="thumbUrl(props.path || '')"
+        alt=""
+        loading="lazy"
+        draggable="false"
+        @error="thumbFailed = true"
+      />
+      <AppIcon v-else class="ic" :name="iconFor(entry)" :size="20" />
+    </div>
     <div class="nm">
       {{ entry.name }}
       <span v-if="entry.is_symlink" class="lnk">&rarr;</span>
@@ -149,6 +168,23 @@ function onContextMenu(e: MouseEvent) {
 .chk.on {
   background: var(--accent);
   border-color: var(--accent);
+}
+.thumbwrap {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--card-2);
+  display: block;
 }
 .ic {
   color: var(--text-dim);

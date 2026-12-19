@@ -132,6 +132,7 @@ func NewRouter(static fs.FS, deps Deps) chi.Router {
 			a.Get("/fs/roots", handleFSRoots(deps.Files))
 			a.Get("/fs/download", handleFSDownload(deps.Files))
 			a.Get("/fs/raw", handleFSRaw(deps.Files))
+			a.Get("/fs/thumb", handleFSThumb(deps.Files))
 			a.Get("/fs/text", handleFSTextRead(deps.Files))
 			a.Put("/fs/text", handleFSTextWrite(deps.Files))
 			a.Get("/fs/zip", handleFSZip(deps.Files))

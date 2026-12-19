@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import FileRow from '../components/files/FileRow.vue';
-import { iconFor } from '../api/files';
+import { iconFor, thumbUrl } from '../api/files';
 import { hasIcon } from '../components/iconPaths';
 import type { FsEntry } from '../api/files';
 
 // 行组件里唯一值得较真的是手机端的手势：长按弹菜单、滚动时取消长按、
-// 勾选与"打开"是两个互不干扰的目标。这几条错了不会报错，只会让手机上
-// "想多选却打开了文件"或"一滚动就满屏弹菜单"。
+// 勾选（圆圈）与"查看"（行本体）是两个互不干扰的目标。这几条错了不会
+// 报错，只会让手机上"想多选却打开了文件"或"一滚动就满屏弹菜单"。
+// 缩略图只对图片/视频/音频尝试，加载失败必须退回类型图标。
 
 function entry(over: Partial<FsEntry> = {}): FsEntry {
   return {
@@ -121,6 +122,29 @@ describe('FileRow', () => {
     expect(w.emitted('menu')).toHaveLength(1);
     w.find('.row').trigger('click');
     expect(w.emitted('open')).toBeUndefined();
+  });
+
+  it('图片/视频/音频显示缩略图地址，加载失败退回图标', async () => {
+    const w = mk({
+      entry: entry({ name: 'p.png', mime: 'image/png' }),
+      path: '/data/p.png',
+    });
+    const img = w.find('img.thumb');
+    expect(img.exists()).toBe(true);
+    expect(img.attributes('src')).toBe(thumbUrl('/data/p.png'));
+    await img.trigger('error');
+    expect(w.find('img.thumb').exists()).toBe(false);
+    expect(w.find('.ic').exists()).toBe(true);
+  });
+
+  it('音频也走缩略图接口（没封面就靠 error 退回音频图标）', () => {
+    const w = mk({ entry: entry({ name: 'a.mp3', mime: 'audio/mpeg' }), path: '/data/a.mp3' });
+    expect(w.find('img.thumb').attributes('src')).toBe(thumbUrl('/data/a.mp3'));
+  });
+
+  it('目录与普通文本不请求缩略图', () => {
+    expect(mk({ entry: entry({ is_dir: true }), path: '/data/sub' }).find('img.thumb').exists()).toBe(false);
+    expect(mk({ path: '/data/a.txt' }).find('img.thumb').exists()).toBe(false);
   });
 
   // 图标名必须有图形：AppIcon 对未知名字是 PATHS[name] ?? []，会静默画

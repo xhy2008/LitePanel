@@ -96,16 +96,16 @@ describe('FilesView 在线查看入口', () => {
     expect(w.find('textarea.cm-stub').exists()).toBe(true);
   });
 
-  it('双击文件直接打开查看器', async () => {
+  it('单击文件行直接打开查看器', async () => {
     const w = await mk([entry('a.txt')]);
-    await w.findComponent(FileRow).find('.row').trigger('dblclick');
+    await w.findComponent(FileRow).find('.row').trigger('click');
     await waitUntil(() => w.find('textarea.cm-stub').exists());
     expect(w.find('textarea.cm-stub').exists()).toBe(true);
   });
 
-  it('选中单个文件时选择栏出现查看按钮', async () => {
+  it('点圆圈选中单个文件后选择栏出现查看按钮', async () => {
     const w = await mk([entry('a.txt')]);
-    await w.findComponent(FileRow).find('.row').trigger('click'); // 选中
+    await w.findComponent(FileRow).find('.chk').trigger('click'); // 勾选
     await flushPromises();
     const btn = w.findAll('.selbar .tb').find((b) => b.text().includes('查看/编辑'));
     expect(btn).toBeTruthy();
@@ -114,15 +114,15 @@ describe('FilesView 在线查看入口', () => {
     expect(w.find('textarea.cm-stub').exists()).toBe(true);
   });
 
-  it('图片打开灯箱，不请求文本接口', async () => {
+  it('图片单击打开灯箱，不请求文本接口', async () => {
     const w = await mk([entry('p.png', { mime: 'image/png' })]);
-    await w.findComponent(FileRow).find('.row').trigger('dblclick');
+    await w.findComponent(FileRow).find('.row').trigger('click');
     await waitUntil(() => w.find('.lightbox-stub').exists());
     expect(w.find('.lightbox-stub').exists()).toBe(true);
     expect(get.mock.calls.some((c) => String(c[0]).startsWith('/api/fs/text'))).toBe(false);
   });
 
-  it('不可预览的文件不出现查看入口', async () => {
+  it('不可预览的文件：菜单无查看入口，单击给出提示且不选中', async () => {
     const w = await mk([entry('a.zip', { mime: 'application/zip' })]);
     const ev: any = new Event('contextmenu', { bubbles: true, cancelable: true });
     ev.clientX = 20;
@@ -131,8 +131,10 @@ describe('FilesView 在线查看入口', () => {
     await flushPromises();
     expect(w.findAll('.menu .mi').some((m) => m.text().includes('查看'))).toBe(false);
     await w.find('.scrim').trigger('click');
+    await w.findComponent(FileRow).find('.chk').trigger('click'); // 取消勾选
     await w.findComponent(FileRow).find('.row').trigger('click');
     await flushPromises();
-    expect(w.findAll('.selbar .tb').some((b) => b.text().includes('查看'))).toBe(false);
+    expect(w.find('.hint').text()).toContain('不支持在线查看');
+    expect(w.find('.selbar').exists()).toBe(false);
   });
 });

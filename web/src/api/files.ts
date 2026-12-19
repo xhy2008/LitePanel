@@ -217,6 +217,17 @@ export function previewKind(e: FsEntry): PreviewKind | null {
   return null;
 }
 
+/** 缩略图地址（图片/视频帧/音频封面由后端生成；拿不到时返回 404）。 */
+export function thumbUrl(path: string): string {
+  return `/api/fs/thumb?path=${encodeURIComponent(path)}`;
+}
+
+/** 该条目是否值得尝试加载缩略图（图片/视频/音频；失败自动退回图标）。 */
+export function hasThumbnail(e: FsEntry): boolean {
+  const k = previewKind(e);
+  return k === 'image' || k === 'video' || k === 'audio';
+}
+
 /** 查看入口的按钮/菜单文案（右键菜单、PC 双击提示与选择栏共用同一份）。 */
 export function previewVerb(kind: PreviewKind): string {
   if (kind === 'text') return '查看/编辑';
