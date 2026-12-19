@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gabriel-vasile/mimetype"
 )
 
 // 目录列举（设计 8.1）。
@@ -156,6 +158,14 @@ func List(ctx context.Context, dir string, opts ListOptions) (ListPage, error) {
 			return ListPage{}, err
 		}
 	}
+	// 类型由文件内容识别（mimetype），不靠扩展名推断。只对本页条目做：
+	// 一页最多 500 个文件，本页之外不碰内容。
+	for i := range pageRows {
+		if err := ctx.Err(); err != nil {
+			return ListPage{}, err
+		}
+		pageRows[i].mime = mimeOfPath(filepath.Join(full, pageRows[i].name), pageRows[i].isDir)
+	}
 	entries := make([]Entry, 0, len(pageRows))
 	for _, r := range pageRows {
 		entries = append(entries, r.entry())
@@ -192,6 +202,7 @@ type row struct {
 	size   int64
 	mtime  time.Time
 	mode   fs.FileMode
+	mime   string
 }
 
 func (r row) entry() Entry {
@@ -205,7 +216,7 @@ func (r row) entry() Entry {
 	if !r.mtime.IsZero() {
 		e.MTime = r.mtime.Unix()
 	}
-	e.MIME = mimeOf(r.name, r.isDir)
+	e.MIME = r.mime
 	return e
 }
 
@@ -321,58 +332,26 @@ func cmpInt64(a, b int64) int {
 	return 0
 }
 
-// extOf "类型"列的扩展名：小写含点。无扩展名返回空串，空串在任何
-// 非空扩展名之前 —— 正是"未知类型垫底/垫头"想要的字典序。
-// ".bashrc" 这类点开头文件算有扩展名（bashrc 的图标理应是 shell）。
+// extOf 是"按类型排序"用的文件名后缀键（小写含点）。
+//
+// 注意它只用于排序，不参与任何类型判定：类型一律由 mimeOfPath 按内容
+// 识别。排序不能在 10 万条目的目录里为每条打开文件读内容，所以这里按
+// 文件名后缀排 —— 同一后缀天然聚在一起，已经满足"按类型浏览"的目的。
 func extOf(name string) string {
 	return strings.ToLower(filepath.Ext(name))
 }
 
-var mimeByExt = map[string]string{
-	".md": "text/markdown", ".markdown": "text/markdown", ".txt": "text/plain",
-	".log": "text/plain", ".csv": "text/csv",
-	".go": "text/x-go", ".c": "text/x-c", ".h": "text/x-c", ".py": "text/x-python",
-	".sh": "text/x-shellscript", ".bash": "text/x-shellscript",
-	".js": "text/javascript", ".ts": "text/typescript", ".vue": "text/x-vue",
-	".json": "application/json", ".yaml": "application/yaml", ".yml": "application/yaml",
-	".toml": "application/toml", ".html": "text/html", ".css": "text/css",
-	".sql": "application/sql",
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-	".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
-	".ico": "image/x-icon", ".bmp": "image/bmp",
-	".mp4": "video/mp4", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
-	".mov": "video/quicktime", ".webm": "video/webm",
-	".mp3": "audio/mpeg", ".flac": "audio/flac", ".wav": "audio/wav",
-	".ogg": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".opus": "audio/ogg",
-	".zip": "application/zip", ".tar": "application/x-tar", ".gz": "application/gzip",
-	".bz2": "application/x-bzip2", ".xz": "application/x-xz", ".7z": "application/x-7z-compressed",
-	".rar": "application/vnd.rar", ".tgz": "application/gzip",
-	".pdf":  "application/pdf",
-	".doc":  "application/msword",
-	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	".xls":  "application/vnd.ms-excel",
-	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-	".apk":  "application/vnd.android.package-archive",
-}
-
-// MimeOf 按扩展名粗判（设计 8.1）。刻意不用 mime.TypeByExtension：
-// 它读 /etc/mime.types，带 charset 参数（"text/markdown; charset=utf-8"），
-// 而且**这台机器上有没有那个文件都不一定** —— 图标映射要的是跨机器
-// 稳定的查表，不是内容协商。
+// mimeOfPath 用 mimetype 按文件内容识别类型（不是扩展名）。
 //
-// 导出是因为下载端点也要给它 Content-Type，而两处用不同的表会产生
-// "列表里显示压缩包图标、下载下来 MIME 是二进制"这类对不上的细节，
-// 排查时没人会想到是两张表。列表侧的内部调用留着同名小写包装，
-// 免得把 browse.go 里所有调用点一起改名冲淡这次的 diff。
-func MimeOf(name string, isDir bool) string {
+// 目录不打开（内容是空，不该被判成 text/plain）；识别失败（悬空链接、
+// 权限不足）退回 application/octet-stream —— 与前端的"未知"图标一致。
+func mimeOfPath(path string, isDir bool) string {
 	if isDir {
 		return "inode/directory"
 	}
-	if m, ok := mimeByExt[extOf(name)]; ok {
-		return m
+	m, err := mimetype.DetectFile(path)
+	if err != nil {
+		return "application/octet-stream"
 	}
-	return "application/octet-stream"
+	return m.String()
 }
-
-// mimeOf 是包内旧调用点的别名（browse.go 里列条目的地方）。
-func mimeOf(name string, isDir bool) string { return MimeOf(name, isDir) }

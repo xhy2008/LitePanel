@@ -48,7 +48,10 @@ func (f *filesHarness) req(method, path, body string, headers map[string]string)
 func TestFSRawServesInlineWithRange(t *testing.T) {
 	h := setUpFiles(t)
 	p := filepath.Join(h.root, "照片.png")
-	writeFile(t, p, "0123456789")
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	if err := os.WriteFile(p, png, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	res := h.req("GET", "/api/fs/raw?path="+qs(p), "", nil)
 	if res.StatusCode != http.StatusOK {
@@ -67,7 +70,7 @@ func TestFSRawServesInlineWithRange(t *testing.T) {
 	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "sandbox") {
 		t.Error("缺 CSP sandbox")
 	}
-	if got := drain(t, res); got != "0123456789" {
+	if got := drain(t, res); got != string(png) {
 		t.Errorf("body = %q", got)
 	}
 
@@ -76,7 +79,7 @@ func TestFSRawServesInlineWithRange(t *testing.T) {
 	if res2.StatusCode != http.StatusPartialContent {
 		t.Fatalf("Range 应 206, got %d", res2.StatusCode)
 	}
-	if got := drain(t, res2); got != "2345" {
+	if got := drain(t, res2); got != string(png[2:6]) {
 		t.Errorf("Range body = %q", got)
 	}
 }

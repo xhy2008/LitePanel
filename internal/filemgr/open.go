@@ -8,6 +8,8 @@ import (
 	"os"
 	"path"
 	"time"
+
+	"github.com/gabriel-vasile/mimetype"
 )
 
 // ErrIsDirectory 表示"对一个目录发起了只适用于文件的操作"。
@@ -29,6 +31,8 @@ type Opened struct {
 	Path    string
 	Size    int64
 	ModTime time.Time
+	// MIME 按打开的内容识别（与下载/预览响应头同源，不再看扩展名）。
+	MIME string
 }
 
 // Open 打开一个文件供流式读取（下载）。
@@ -74,11 +78,21 @@ func (s *Service) Open(ctx context.Context, p string) (Opened, error) {
 		f.Close()
 		return Opened{}, fmt.Errorf("%w: %s", ErrIsDirectory, full)
 	}
+	m, err := mimetype.DetectReader(f)
+	if err != nil {
+		f.Close()
+		return Opened{}, fmt.Errorf("识别文件类型失败 (%v): %w", p, err)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		f.Close()
+		return Opened{}, fmt.Errorf("重置读取位置失败 (%v): %w", p, err)
+	}
 	return Opened{
 		File:    f,
 		Name:    base,
 		Path:    full,
 		Size:    fi.Size(),
 		ModTime: fi.ModTime(),
+		MIME:    m.String(),
 	}, nil
 }

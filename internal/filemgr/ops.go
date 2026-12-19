@@ -64,6 +64,7 @@ func (s *Service) Stat(ctx context.Context, p string) (Entry, error) {
 	r := row{name: base, isLink: fi.Mode()&fs.ModeSymlink != 0}
 	r.isDir = fi.IsDir() // Stat 的 is_dir 跟随真实类型：属性对话框问的是"这是什么"
 	r.size, r.mtime, r.mode = fi.Size(), fi.ModTime(), fi.Mode()
+	r.mime = mimeOfPath(full, r.isDir)
 	e := r.entry()
 	// Lstat 到的链接：is_dir 恒 false（与 List 一致）；想知道链接指向的是
 	// 不是目录，前端看 is_symlink 自己判断。

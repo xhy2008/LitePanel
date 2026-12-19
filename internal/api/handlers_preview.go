@@ -31,7 +31,7 @@ func handleFSRaw(svc Files) http.HandlerFunc {
 		defer f.File.Close()
 
 		w.Header().Set("Content-Disposition", inlineDisposition(f.Name))
-		w.Header().Set("Content-Type", downloadContentType(f.Name))
+		w.Header().Set("Content-Type", downloadContentType(f.MIME))
 		// nosniff：阻止浏览器把未知二进制猜成 HTML/脚本执行。
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// sandbox：万一用户直接导航到一个 .html/.svg，脚本也不能以面板源

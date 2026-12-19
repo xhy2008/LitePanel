@@ -69,8 +69,8 @@ func TestListBasics(t *testing.T) {
 		if e.Name == "子目录" && !e.IsDir {
 			t.Fatal("子目录必须 is_dir")
 		}
-		if e.Name == "a.md" && e.MIME != "text/markdown" {
-			t.Fatalf("mime 粗判不对: %+v", e)
+		if e.Name == "a.md" && e.MIME != "text/plain; charset=utf-8" {
+			t.Fatalf("MIME 应按内容识别为纯文本: %+v", e)
 		}
 		if e.Name == "子目录" && e.MIME != "inode/directory" {
 			t.Fatalf("目录 mime: %+v", e)
@@ -78,6 +78,41 @@ func TestListBasics(t *testing.T) {
 		if e.Name == "a.md" && e.Size != 4 { // "x"*len("a.md")=4
 			t.Fatalf("size 不对: %+v", e)
 		}
+	}
+}
+
+// 类型一律按文件内容识别：扩展名故意与内容矛盾，MIME 必须跟着内容走。
+func TestListMIMEIsContentBased(t *testing.T) {
+	dir := t.TempDir()
+	// 名字像图片，内容其实是纯文本
+	if err := os.WriteFile(filepath.Join(dir, "fake.png"), []byte("just some text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 名字没有扩展名，内容是真 PNG 头
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	if err := os.WriteFile(filepath.Join(dir, "realblob"), png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 扩展名标成 .txt，内容是 JSON
+	if err := os.WriteFile(filepath.Join(dir, "data.txt"), []byte(`{"a":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := List(context.Background(), dir, ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range p.Entries {
+		got[e.Name] = e.MIME
+	}
+	if !strings.HasPrefix(got["fake.png"], "text/plain") {
+		t.Errorf("fake.png 应按内容识别为 text/plain, got %q", got["fake.png"])
+	}
+	if got["realblob"] != "image/png" {
+		t.Errorf("realblob 应按内容识别为 image/png, got %q", got["realblob"])
+	}
+	if got["data.txt"] != "application/json" {
+		t.Errorf("data.txt 应按内容识别为 application/json, got %q", got["data.txt"])
 	}
 }
 

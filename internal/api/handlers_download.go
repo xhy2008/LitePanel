@@ -2,10 +2,10 @@ package api
 
 import (
 	"fmt"
+	"mime"
 	"net/http"
 	"strings"
 
-	"litepanel/internal/filemgr"
 	"litepanel/internal/logx"
 )
 
@@ -34,7 +34,7 @@ func handleFSDownload(svc Files) http.HandlerFunc {
 
 		// 头必须在 ServeContent 之前设：它只在没写过头的情况下补默认值。
 		w.Header().Set("Content-Disposition", contentDisposition(f.Name))
-		w.Header().Set("Content-Type", downloadContentType(f.Name))
+		w.Header().Set("Content-Type", downloadContentType(f.MIME))
 		// Accept-Ranges 不在这里设：serveContent 在它自己那行的前一行为
 		// 所有 200/206 响应设好（GOROOT/src/net/http/fs.go 的
 		// `w.Header().Set("Accept-Ranges", "bytes")`）。曾经在这里显式
@@ -49,20 +49,26 @@ func handleFSDownload(svc Files) http.HandlerFunc {
 	}
 }
 
-// downloadContentType 复用列表侧的扩展名表（见 filemgr.MimeOf），
-// 再给文本类补上 charset。
+// downloadContentType 整理 mimetype 识别出的类型，给没有 charset 的
+// text/* 补默认 UTF-8。
 //
 // 补 charset 不是为了好看：手机浏览器偶尔会绕过 attachment 直接显示
 // （某些 WebView 的"打开方式"、以及 Range+单字节的预览请求），没带
 // charset 时按 RFC 2616 的默认值是 ISO-8859-1，中文日志文件会显示成
 // 一串乱码 —— 而用户会以为是文件本身坏了。
 //
-// 只给 text/* 补：json/xml 的规范里 UTF-8 是默认编码，svg 是 XML，
-// 给二进制类型加 charset 反而是错误的头。
-func downloadContentType(name string) string {
-	mt := filemgr.MimeOf(name, false)
-	if strings.HasPrefix(mt, "text/") {
-		return mt + "; charset=utf-8"
+// mimetype 对文本类通常会带 charset（由内容推断，可能是 iso-8859-1）；
+// 这里只给缺 charset 的 text/* 补 utf-8，已有的一律保留，避免重复参数。
+func downloadContentType(mt string) string {
+	if mt == "" {
+		return "application/octet-stream"
+	}
+	mediaType, params, err := mime.ParseMediaType(mt)
+	if err != nil {
+		return mt
+	}
+	if strings.HasPrefix(mediaType, "text/") && params["charset"] == "" {
+		return mediaType + "; charset=utf-8"
 	}
 	return mt
 }

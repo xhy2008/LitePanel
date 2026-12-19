@@ -145,9 +145,8 @@ describe('listQuery', () => {
 });
 
 describe('typeLabel', () => {
-  // 属性面板要给出「类型」这一行。直接甩 mime 字符串（text/plain）对用户
-  // 没有信息量，而猜扩展名又容易错：所以只报能确证的几类，其余老实说
-  // 「文件」，不假装知道。
+  // 属性面板要给出「类型」这一行。类型只认后端按内容识别出的 MIME，
+  // 前端不按扩展名猜：认不出来就老实说「文件」。
   const e = (over: Partial<FsEntry> = {}): FsEntry => ({
     name: 'x', is_dir: false, is_symlink: false, size: 1, mtime: 0,
     mime: 'application/octet-stream', mode: '-rw-r--r--', ...over,
@@ -160,32 +159,32 @@ describe('typeLabel', () => {
     expect(typeLabel(e({ is_symlink: true, is_dir: true }))).toBe('符号链接');
   });
 
-  it('按 mime 主类给出可读名称', () => {
-    expect(typeLabel(e({ mime: 'text/plain' }))).toBe('文本');
+  it('按 mime 主类给出可读名称（含带 charset 参数）', () => {
+    expect(typeLabel(e({ mime: 'text/plain; charset=utf-8' }))).toBe('文本');
     expect(typeLabel(e({ mime: 'image/png' }))).toBe('图片');
     expect(typeLabel(e({ mime: 'video/mp4' }))).toBe('视频');
     expect(typeLabel(e({ mime: 'audio/flac' }))).toBe('音频');
     expect(typeLabel(e({ mime: 'application/pdf' }))).toBe('PDF');
     expect(typeLabel(e({ mime: 'application/zip' }))).toBe('压缩包');
     expect(typeLabel(e({ mime: 'application/json' }))).toBe('JSON');
+    expect(typeLabel(e({ mime: 'text/csv; charset=utf-8' }))).toBe('表格');
+    expect(typeLabel(e({ mime: 'text/x-shellscript' }))).toBe('脚本');
   });
 
-  // mime 为空或后端给了通用类型时，用扩展名兜底（Linux 上很多文件
-  // lstat 不带 mime，靠扩展名判断是用户唯一的线索）。
-  it('mime 不可用时退到扩展名', () => {
-    expect(typeLabel(e({ name: 'a.md', mime: '' }))).toBe('文本');
-    expect(typeLabel(e({ name: 'a.tar.gz', mime: '' }))).toBe('压缩包');
-    expect(typeLabel(e({ name: 'a.tsv', mime: '' }))).toBe('表格');
+  // 类型只认内容识别的 MIME：扩展名故意与内容不一致时，标签跟着 MIME 走。
+  it('不看扩展名，只看 mime', () => {
+    expect(typeLabel(e({ name: 'a.md', mime: 'text/plain; charset=utf-8' }))).toBe('文本');
+    expect(typeLabel(e({ name: 'a.tar.gz', mime: 'application/zip' }))).toBe('压缩包');
+    expect(typeLabel(e({ name: 'fake.png', mime: 'text/plain' }))).toBe('文本');
+    expect(typeLabel(e({ name: 'noext', mime: 'image/png' }))).toBe('图片');
   });
 
-  // 后端认不出扩展名时**一律**回 application/octet-stream（browse.go 的
-  // MimeOf），它是「不知道」的意思。把它翻成「程序」会让每个未知文件都
-  // 显示成可执行 —— 用户据此以为能双击运行，或者不敢删。
+  // application/octet-stream 是「不知道」的意思。把它翻成「程序」会让每个
+  // 未知文件都显示成可执行 —— 用户据此以为能双击运行，或者不敢删。
   it('octet-stream 是「不知道」而不是「程序」', () => {
     expect(typeLabel(e({ name: 'mystery.bin', mime: 'application/octet-stream' }))).toBe('文件');
-    // 真·可执行只能由扩展名说（后端的 mime 表里根本没有 executable）。
-    expect(typeLabel(e({ name: 'run.sh', mime: 'application/octet-stream' }))).toBe('脚本');
-    expect(typeLabel(e({ name: 'app.exe', mime: 'application/octet-stream' }))).toBe('程序');
+    expect(typeLabel(e({ name: 'run.sh', mime: 'application/octet-stream' }))).toBe('文件');
+    expect(typeLabel(e({ name: 'app.exe', mime: 'application/x-msdownload' }))).toBe('程序');
   });
 
   it('认不出来就说文件，不瞎猜', () => {
@@ -195,17 +194,22 @@ describe('typeLabel', () => {
 });
 
 describe('iconFor', () => {
+  const m = (name: string, mime: string): FsEntry => ({
+    name, is_dir: false, is_symlink: false, size: 1, mtime: 0, mime, mode: '-rw-r--r--',
+  });
   const cases: Array<[FsEntry, string]> = [
-    [e('dir', { is_dir: true }), 'folder'],
-    [e('a.zip'), 'zip'],
-    [e('a.tar.gz'), 'zip'],
-    [e('a.PNG'), 'image'],
-    [e('a.mp3'), 'audio'],
-    [e('a.mp4'), 'video'],
-    [e('a.go'), 'code'],
-    [e('a.txt'), 'doc'],
-    [e('notes', { mime: 'text/plain' }), 'doc'],
-    [e('mystery.bin'), 'file'],
+    [m('dir', 'inode/directory'), 'folder'],
+    [{ ...m('dir', ''), is_dir: true }, 'folder'],
+    [m('a.zip', 'application/zip'), 'zip'],
+    [m('a.tar.gz', 'application/gzip'), 'zip'],
+    [m('a.PNG', 'image/png'), 'image'],
+    [m('a.mp3', 'audio/mpeg'), 'audio'],
+    [m('a.mp4', 'video/mp4'), 'video'],
+    [m('a.go', 'text/plain; charset=utf-8'), 'doc'],
+    [m('a.js', 'text/javascript'), 'code'],
+    [m('a.json', 'application/json'), 'code'],
+    [m('a.txt', 'text/plain; charset=utf-8'), 'doc'],
+    [m('mystery.bin', 'application/octet-stream'), 'file'],
   ];
 
   it.each(cases.map(([en, want]) => [en.name, en, want] as const))('%s', (_n, en, want) => {
@@ -237,13 +241,15 @@ describe('previewKind', () => {
     expect(previewKind(f('x', { mime: 'text/plain' }))).toBe('text');
     expect(previewKind(f('x', { mime: 'application/json' }))).toBe('text');
   });
-  it('mime 缺失时按常见扩展名兜底', () => {
-    expect(previewKind(f('a.JPG'))).toBe('image');
-    expect(previewKind(f('a.mkv'))).toBe('video');
-    expect(previewKind(f('a.flac'))).toBe('audio');
-    expect(previewKind(f('a.mp3'))).toBe('audio');
-    expect(previewKind(f('a.conf'))).toBe('text');
-    expect(previewKind(f('Makefile'))).toBe('text');
+  it('只看 mime，不看扩展名；带 charset 参数也要认', () => {
+    expect(previewKind(f('a.JPG', { mime: 'image/jpeg' }))).toBe('image');
+    expect(previewKind(f('a.mkv', { mime: 'video/x-matroska' }))).toBe('video');
+    expect(previewKind(f('a.flac', { mime: 'audio/flac' }))).toBe('audio');
+    expect(previewKind(f('a.conf', { mime: 'text/plain; charset=utf-8' }))).toBe('text');
+    expect(previewKind(f('Makefile', { mime: 'text/plain; charset=utf-8' }))).toBe('text');
+    // 扩展名像媒体但后端识别出来是二进制就不给预览
+    expect(previewKind(f('fake.png', { mime: 'application/octet-stream' }))).toBeNull();
+    expect(previewKind(f('noext'))).toBeNull();
   });
   it('入口文案按类型区分', () => {
     expect(previewVerb('text')).toBe('查看/编辑');

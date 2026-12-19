@@ -176,38 +176,44 @@ export async function writeText(path: string, content: string): Promise<FsTextSa
 
 export type PreviewKind = 'image' | 'video' | 'audio' | 'text';
 
-const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico'];
-const VIDEO_EXT = ['mp4', 'webm', 'mkv', 'mov', 'avi', 'm4v'];
-const AUDIO_EXT = ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'opus'];
-const TEXT_EXT = [
-  'txt', 'md', 'markdown', 'log', 'csv', 'tsv', 'conf', 'cfg', 'ini', 'env',
-  'yaml', 'yml', 'toml', 'json', 'js', 'mjs', 'cjs', 'ts', 'vue', 'css', 'scss',
-  'html', 'htm', 'xml', 'sql', 'py', 'go', 'sh', 'bash', 'zsh', 'c', 'h', 'cpp',
-  'java', 'rs', 'php', 'rb', 'service', 'sh', 'dockerfile', 'makefile',
+/**
+ * 取 MIME 主类型（去掉 `; charset=...` 参数）。
+ * 类型一律由后端用 mimetype 按内容识别后放在 entry.mime 里；
+ * 前端不再按扩展名猜类型，只按这份 MIME 选图标/查看器/属性文案。
+ */
+function baseMime(e: FsEntry): string {
+  return (e.mime || '').toLowerCase().split(';')[0].trim();
+}
+
+const TEXT_MIME_APPS = [
+  'application/json',
+  'application/xml',
+  'application/yaml',
+  'application/toml',
+  'application/sql',
+  'application/javascript',
+  'application/x-javascript',
+  'application/rtf',
+  'application/xhtml+xml',
+  'application/x-ndjson',
+  'application/x-subrip',
 ];
-const TEXT_NAMES = ['makefile', 'dockerfile', 'readme', 'license', 'changelog'];
+
+function isTextMime(m: string): boolean {
+  return m.startsWith('text/') || TEXT_MIME_APPS.includes(m);
+}
 
 /**
- * 前端按 mime/扩展名判断该用哪种查看器（与文件图标、属性文案同一套口径）。
+ * 按后端识别出的 MIME 判断该用哪种查看器（与文件图标、属性文案同一套口径）。
  * null = 不支持在线查看，只能下载。
  */
 export function previewKind(e: FsEntry): PreviewKind | null {
   if (e.is_dir) return null;
-  const mime = (e.mime || '').toLowerCase();
-  const lower = e.name.toLowerCase();
-  const ext = lower.includes('.') ? lower.split('.').pop()! : '';
-  if (mime.startsWith('image/') || IMAGE_EXT.includes(ext)) return 'image';
-  if (mime.startsWith('video/') || VIDEO_EXT.includes(ext)) return 'video';
-  if (mime.startsWith('audio/') || AUDIO_EXT.includes(ext)) return 'audio';
-  if (
-    mime.startsWith('text/') ||
-    ['application/json', 'application/yaml', 'application/toml', 'application/sql',
-      'application/xml', 'application/javascript'].includes(mime) ||
-    TEXT_EXT.includes(ext) ||
-    TEXT_NAMES.includes(lower)
-  ) {
-    return 'text';
-  }
+  const m = baseMime(e);
+  if (m.startsWith('image/')) return 'image';
+  if (m.startsWith('video/')) return 'video';
+  if (m.startsWith('audio/')) return 'audio';
+  if (isTextMime(m)) return 'text';
   return null;
 }
 
@@ -230,63 +236,46 @@ export function zipUrl(paths: string[]): string {
 }
 
 /**
- * 属性面板的「类型」文案。
- *
- * 只报能确证的部分：目录/符号链接看 lstat 的事实，其余先看后端给的 mime,
- * mime 不可用（Linux 上很多文件 lstat 不带 mime）再退到扩展名。认不出来
- * 就说「文件」—— 属性对话框里的一个错分类比缺一项更糟，用户会拿它决定
- * 要不要打开 / 删掉。
+ * 属性面板的「类型」文案。类型只看后端识别出的 MIME，不再看扩展名：
+ * 认不出来就说「文件」—— 属性对话框里的一个错分类比缺一项更糟，
+ * 用户会拿它决定要不要打开 / 删掉。
  */
 export function typeLabel(e: FsEntry): string {
   if (e.is_symlink) return '符号链接';
   if (e.is_dir) return '目录';
-  const mime = (e.mime || '').toLowerCase();
-  const hit = TYPE_WORDS.find(([re]) => re.test(mime));
-  if (hit) return hit[1];
-  // 扩展名兜底：和 iconFor 用同一份分类口径，两处说不一样会是 bug 现场。
-  // .tar.gz 这类双扩展名：取最后一段就只会看到 gz，已在 ARCHIVES 里；
-  // 而 .tar 本身也在，不必再解析整串名字。
-  const ext = e.name.includes('.') ? e.name.split('.').pop()!.toLowerCase() : '';
-  if (ARCHIVES.includes(ext)) return '压缩包';
-  return TYPE_BY_EXT[ext] ?? '文件';
+  const m = baseMime(e);
+  const hit = TYPE_WORDS.find(([re]) => re.test(m));
+  return hit ? hit[1] : '文件';
 }
 
 const TYPE_WORDS: Array<[RegExp, string]> = [
   [/^image\//, '图片'],
   [/^video\//, '视频'],
   [/^audio\//, '音频'],
+  [/^text\/(csv|tab-separated-values)$/, '表格'],
+  [/^text\/(x-)?(shellscript|javascript|ecmascript)$/, '脚本'],
+  [/(^|\/)json/, 'JSON'],
+  [/(yaml|toml)/, '配置'],
   [/^text\//, '文本'],
   [/pdf/, 'PDF'],
-  [/(zip|gzip|x-tar|7z|rar|xz|bzip2)/, '压缩包'],
-  [/json/, 'JSON'],
-  [/(yaml|x-yaml|toml|x-toml)/, '配置'],
-  [/(shellscript|x-sh)/, '脚本'],
-  // octet-stream 不在这里：它是后端"认不出来"的默认值，不是可执行。
+  [/(zip|gzip|x-tar|7z|rar|xz|bzip2|android\.package-archive)/, '压缩包'],
   [/^application\/(x-msdownload|x-executable|executable)$/, '程序'],
 ];
 
-const ARCHIVES = ['zip', 'gz', 'tar', 'tgz', 'xz', 'bz2', '7z', 'rar'];
+const ARCHIVE_MIME = /(zip|gzip|x-tar|7z|rar|xz|bzip2|android\.package-archive)/;
+const CODE_MIME = /(json|xml|yaml|toml|sql|javascript|ecmascript|html|css|shellscript|x-python|x-php|x-ruby|x-lua|x-perl|x-c)|\.(cpp|cs|java|go)\+?/;
 
-const TYPE_BY_EXT: Record<string, string> = {
-  md: '文本', txt: '文本', log: '文本', csv: '表格', tsv: '表格',
-  conf: '配置', ini: '配置', yaml: '配置', yml: '配置', toml: '配置',
-  // 只有名字本身就是「可执行」的扩展名才敢这么说。.bin 不算：它可能是
-  // 固件、core dump、任意数据文件，说成「程序」是替用户做他没做的判断。
-  exe: '程序', msi: '程序', deb: '程序', rpm: '程序', apk: '程序',
-  json: 'JSON', js: '脚本', ts: '脚本', py: '脚本', go: '程序', sh: '脚本', bash: '脚本',
-  png: '图片', jpg: '图片', jpeg: '图片', gif: '图片', webp: '图片', svg: '图片', bmp: '图片',
-  mp4: '视频', mkv: '视频', avi: '视频', mp3: '音频', flac: '音频', wav: '音频',
-};
-
-/** 按 mime / 扩展名挑图标（AppIcon 的名字）。 */
+/** 按后端识别出的 MIME 挑图标（AppIcon 的名字）。 */
 export function iconFor(e: FsEntry): string {
   if (e.is_dir) return 'folder';
-  const ext = e.name.includes('.') ? e.name.split('.').pop()!.toLowerCase() : '';
-  if (['zip', 'gz', 'tar', 'xz', 'bz2', '7z', 'rar'].includes(ext)) return 'zip';
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) return 'image';
-  if (e.mime.startsWith('audio/') || ['mp3', 'flac', 'wav'].includes(ext)) return 'audio';
-  if (e.mime.startsWith('video/') || ['mp4', 'mkv', 'avi'].includes(ext)) return 'video';
-  if (['sh', 'bash', 'py', 'js', 'ts', 'go', 'json', 'yaml', 'yml', 'toml'].includes(ext)) return 'code';
-  if (['txt', 'md', 'log', 'conf', 'csv'].includes(ext) || e.mime.startsWith('text/')) return 'doc';
+  const m = baseMime(e);
+  if (m === 'inode/directory') return 'folder';
+  if (m.startsWith('image/')) return 'image';
+  if (m.startsWith('audio/')) return 'audio';
+  if (m.startsWith('video/')) return 'video';
+  if (ARCHIVE_MIME.test(m)) return 'zip';
+  if (isTextMime(m)) {
+    return CODE_MIME.test(m) ? 'code' : 'doc';
+  }
   return 'file';
 }

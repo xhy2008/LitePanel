@@ -307,7 +307,7 @@ func TestFSStat(t *testing.T) {
 	}
 	var e filemgr.Entry
 	decodeBody(t, res, &e)
-	if e.Name != "报告.md" || e.MIME != "text/markdown" || e.Size != 6 {
+	if e.Name != "报告.md" || e.MIME != "text/plain; charset=utf-8" || e.Size != 6 {
 		t.Fatalf("stat 结果不符: %+v", e)
 	}
 	// 目录：is_dir 为真（属性对话框与"能否进入"判断要它）
