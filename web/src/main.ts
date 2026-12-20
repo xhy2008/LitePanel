@@ -8,8 +8,10 @@ import './styles/dialog.css';
 import { setApi } from './api/inject';
 import { createApi } from './api/http';
 import { mountApp } from './boot';
+import { bindAppHeight } from './composables/viewportHeight';
 
 function bootstrap() {
+  bindAppHeight();
   const app = createApp(App);
   app.use(pinia);
   setApi(createApi({ fetch: globalThis.fetch.bind(globalThis) }));

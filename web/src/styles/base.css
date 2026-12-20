@@ -1,5 +1,9 @@
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
+/* 页面本身不滚动（只有 .content / 列表等内部区域滚），避免任何内容被
+   文档级滚动带到浏览器窗口/任务栏之外。--app-h 由 viewportHeight.ts 写。 */
+html, body { overflow: hidden; overscroll-behavior: none; }
+#app { height: var(--app-h, 100%); overflow: hidden; }
 body {
   background: var(--bg);
   color: var(--text);
