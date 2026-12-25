@@ -10,13 +10,13 @@ import type { Extension } from '@codemirror/state';
 import VueEasyLightbox from 'vue-easy-lightbox';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { downloadUrl, rawUrl, readText, writeText } from '../../api/files';
+import { downloadUrl, playUrl, rawUrl, readText, writeText } from '../../api/files';
 
 // 在线查看 / 简单编辑（图片、视频、文本）。
 //
 // 四类内容各自用最合适的现成方案：
 //   - 图片：vue-easy-lightbox（触屏双指缩放、拖动、旋转、PC 滚轮/键盘）
-//   - 视频/音频：浏览器原生 <video>/<audio>（后端 ServeContent 已支持 Range 拖动）
+//   - 视频/音频：浏览器原生 <video>/<audio>（后端 /fs/play 对 AVI 等格式转码并支持 Range 拖动）
 //   - 文本：CodeMirror 6（行号、撤销重做、搜索、按文件名懒加载语法高亮）
 //
 // 这个组件只做编排与状态展示，不自己实现手势/编辑引擎。它被 FilesView
@@ -168,8 +168,18 @@ onUnmounted(() => {
 
 // ---- 图片 / 视频 ----
 
-const mediaSrc = computed(() => rawUrl(props.path));
+const mediaSrc = computed(() => playUrl(props.path));
 const mediaError = ref(false);
+// 非浏览器原生格式（AVI 等）首次播放要等后端 ffmpeg 转码完成才有响应；
+// 给个明确提示，别让用户对着一块黑屏猜。
+const mediaLoading = ref(props.kind === 'video' || props.kind === 'audio');
+function onMediaReady() {
+  mediaLoading.value = false;
+}
+function onMediaError() {
+  mediaError.value = true;
+  mediaLoading.value = false;
+}
 
 // 图片画廊：当前目录里所有图片，左右大幅滑动（或 PC 左右方向键）切上一张/
 // 下一张。列表由 FilesView 传进来；单张调用（测试/兜底）退化为只有自己。
@@ -310,7 +320,8 @@ function onImageKey(e: KeyboardEvent) {
           controls
           playsinline
           preload="metadata"
-          @error="mediaError = true"
+          @loadedmetadata="onMediaReady"
+          @error="onMediaError"
         />
         <audio
           v-else-if="props.kind === 'audio' && !mediaError"
@@ -318,12 +329,16 @@ function onImageKey(e: KeyboardEvent) {
           :src="mediaSrc"
           controls
           preload="metadata"
-          @error="mediaError = true"
+          @loadedmetadata="onMediaReady"
+          @error="onMediaError"
         />
         <div v-else class="fv-fallback">
           <p>{{ props.kind === 'audio' ? '浏览器无法播放这个音频格式（编码不受支持）。' : '浏览器无法播放这个视频格式（编码不受支持）。' }}</p>
           <a class="fv-btn primary" :href="downloadUrl(props.path)" :download="props.name">下载到本地播放</a>
         </div>
+        <!-- 加载提示必须放在 v-if/v-else 链之后，插在中间会把 fallback 的
+             v-else 抢到自己身上，视频正常时也会显示"无法播放"。 -->
+        <div v-if="mediaLoading && !mediaError" class="fv-media-loading">正在加载…</div>
       </div>
 
       <div v-else class="fv-body">
@@ -470,10 +485,21 @@ function onImageKey(e: KeyboardEvent) {
   flex-direction: column;
 }
 .fv-stage {
+  position: relative;
   align-items: center;
   justify-content: center;
   background: #000;
   padding: 8px;
+}
+.fv-media-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: #ccc;
+  pointer-events: none;
 }
 .fv-stage.audio {
   background: var(--bg-elev);

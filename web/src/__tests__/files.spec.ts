@@ -14,6 +14,7 @@ import {
   previewKind,
   previewVerb,
   rawUrl,
+  playUrl,
   readText,
   writeText,
 } from '../api/files';
@@ -266,6 +267,9 @@ describe('previewKind', () => {
 describe('rawUrl / 文本 API', () => {
   it('rawUrl 编码路径中的特殊字符', () => {
     expect(rawUrl('/data/照片 1.png')).toBe('/api/fs/raw?path=%2Fdata%2F%E7%85%A7%E7%89%87%201.png');
+  });
+  it('playUrl 编码路径中的特殊字符', () => {
+    expect(playUrl('/DISK/out/视频 1.avi')).toBe('/api/fs/play?path=%2FDISK%2Fout%2F%E8%A7%86%E9%A2%91%201.avi');
   });
   it('readText / writeText 路径与请求体正确', async () => {
     const get = vi.fn(async () => ({ path: '/a.txt', content: 'hi', size: 2, mtime: 1 }));

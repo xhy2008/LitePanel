@@ -102,6 +102,11 @@ type Service struct {
 	// 缩略图内存缓存（键：路径+mtime+大小）。见 thumb.go。
 	thumbMu    sync.Mutex
 	thumbCache map[string]Thumbnail
+
+	// 非浏览器原生格式视频的转码缓存目录与进行中的任务（见 transcode.go）。
+	transcodeRoot string
+	transcodeMu   sync.Mutex
+	transcodeJobs map[string]*transcodeJob
 }
 
 // Options 是装配参数。零值可用（procDir 默认 "/proc"）。
@@ -115,6 +120,9 @@ type Options struct {
 
 	// UploadRoot 是分块暂存目录。空 = <db_path 同级>/uploads（装配层负责）。
 	UploadRoot string
+	// TranscodeRoot 是 AVI 等浏览器不能直接播的视频转码缓存目录
+	// （装配层给 <db_path 同级>/transcode）。空 = 系统临时目录下。
+	TranscodeRoot string
 	// UploadTTL 覆盖闲置上限，零值 = DefaultUploadTTL。
 	UploadTTL time.Duration
 	// MaxChunkBytes 覆盖单块上限，零值 = DefaultMaxChunkBytes。
@@ -232,7 +240,8 @@ func NewService(opts Options) *Service {
 		wakeInterval: wakeInterval,
 		wake:         make(chan struct{}, 1), runningCancel: map[int64]context.CancelFunc{},
 		uploadRoot: opts.UploadRoot, uploadTTL: ttl,
-		maxChunk: maxChunk, maxUpload: maxUpload, clock: clock,
+		transcodeRoot: opts.TranscodeRoot,
+		maxChunk:      maxChunk, maxUpload: maxUpload, clock: clock,
 		fsRoot: rootFinder(opts.FilesystemRoot),
 		sameFS: sameFSFinder(opts.SameFS),
 	}
@@ -275,6 +284,9 @@ func (s *Service) trash() trashPolicy {
 
 // UploadRoot 暴露暂存根，供装配层与测试确认接的是哪一个目录。
 func (s *Service) UploadRoot() string { return s.uploadRoot }
+
+// TranscodeRoot 暴露转码缓存目录，理由同上。
+func (s *Service) TranscodeRoot() string { return s.transcodeRoot }
 
 // TrashDirName 暴露回收站目录名，供装配层与测试确认配置接上了没有。
 func (s *Service) TrashDirName() string { return s.trash().dirName }

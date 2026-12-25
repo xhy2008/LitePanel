@@ -65,8 +65,8 @@ if [ -f "$BIN" ] && [ "$REPO/cmd/litepanel/main.go" -nt "$BIN" ]; then
     exit 1
 fi
 command -v aria2c >/dev/null || { echo "缺 aria2c：apt install aria2" >&2; exit 1; }
-# ffmpeg 只用于视频缩略图，缺了不拦安装（前端退回视频图标）。
-command -v ffmpeg >/dev/null || echo "提示：未安装 ffmpeg，视频缩略图将退回图标；apt install ffmpeg 可启用" >&2
+# ffmpeg 用于视频缩略图与 AVI 等非浏览器格式在线转码播放，缺了不拦安装。
+command -v ffmpeg >/dev/null || echo "提示：未安装 ffmpeg，视频缩略图将退回图标且 AVI 等格式只能下载播放；apt install ffmpeg 可启用" >&2
 
 install -Dm755 "$BIN" /usr/local/bin/litepanel
 

@@ -46,8 +46,9 @@ func setUpFiles(t *testing.T) *filesHarness {
 		t.Fatal(err)
 	}
 	h := &filesHarness{root: real}
+	tcRoot := filepath.Join(t.TempDir(), "transcode")
 	h.harness = newHarnessWith(t, func(d *api.Deps) {
-		d.Files = filemgr.NewService(filemgr.Options{ProcDir: "/proc"})
+		d.Files = filemgr.NewService(filemgr.Options{ProcDir: "/proc", TranscodeRoot: tcRoot})
 	})
 	return h
 }
@@ -562,6 +563,9 @@ func (s stubFiles) Rename(context.Context, string, string) error {
 }
 func (s stubFiles) Roots(context.Context) ([]filemgr.Root, error) { return nil, s.err }
 func (s stubFiles) Open(context.Context, string) (filemgr.Opened, error) {
+	return filemgr.Opened{}, s.err
+}
+func (s stubFiles) Play(context.Context, string) (filemgr.Opened, error) {
 	return filemgr.Opened{}, s.err
 }
 func (s stubFiles) Zip(context.Context, []string, io.Writer) error { return s.err }

@@ -29,6 +29,7 @@ type Files interface {
 	Rename(ctx context.Context, from, to string) error
 	Roots(ctx context.Context) ([]filemgr.Root, error)
 	Open(ctx context.Context, path string) (filemgr.Opened, error)
+	Play(ctx context.Context, path string) (filemgr.Opened, error)
 	ReadText(ctx context.Context, path string) (filemgr.TextFile, error)
 	WriteText(ctx context.Context, path, content string) (filemgr.TextFile, error)
 	Thumb(ctx context.Context, path string) (filemgr.Thumbnail, error)
@@ -240,6 +241,14 @@ func writeFSError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", err.Error())
 	case errors.Is(err, filemgr.ErrNotText):
 		writeError(w, http.StatusUnsupportedMediaType, "not_text", err.Error())
+	case errors.Is(err, filemgr.ErrNotMedia):
+		writeError(w, http.StatusUnsupportedMediaType, "not_media", err.Error())
+	case errors.Is(err, filemgr.ErrTranscodeUnavailable):
+		// 501 而不是 500：这不是面板 bug，而是这台机器没装可选依赖 ffmpeg。
+		writeError(w, http.StatusNotImplemented, "transcode_unavailable", err.Error())
+	case errors.Is(err, filemgr.ErrTranscodeFailed):
+		writeErrorDetail(w, http.StatusUnprocessableEntity, "transcode_failed",
+			"视频转码失败，请下载到本地播放", err.Error())
 	case errors.Is(err, filemgr.ErrIsDirectory):
 		// 与 ErrNotDirectory 是两个方向相反的判断，不能合并成一个错误：
 		// 那句提示的意思正好相反，合并的话必有一侧对用户说反话。

@@ -256,22 +256,27 @@ describe('FileViewer 图片画廊切换', () => {
 });
 
 describe('FileViewer 视频与图片', () => {
-  it('视频用原生 video 指向 raw 地址；格式不支持时给下载兜底', async () => {
-    const w = mountViewer({ path: '/v.mkv', name: 'v.mkv', kind: 'video' });
+  it('视频用原生 video 指向 /fs/play; 加载完成前显示加载提示，格式不支持时给下载兜底', async () => {
+    const w = mountViewer({ path: '/v.avi', name: 'v.avi', kind: 'video' });
     const v = w.find('video.fv-video');
     expect(v.exists()).toBe(true);
-    expect(v.attributes('src')).toBe('/api/fs/raw?path=%2Fv.mkv');
+    expect(v.attributes('src')).toBe('/api/fs/play?path=%2Fv.avi');
     expect(v.attributes('controls')).toBeDefined();
+    expect(w.find('.fv-media-loading').exists()).toBe(true);
+    expect(w.find('.fv-fallback').exists()).toBe(false);
+    await v.trigger('loadedmetadata');
+    expect(w.find('.fv-media-loading').exists()).toBe(false);
+    expect(w.find('.fv-fallback').exists()).toBe(false);
     await v.trigger('error');
     expect(w.find('.fv-fallback').text()).toContain('无法播放');
-    expect(w.find('.fv-fallback a').attributes('href')).toBe('/api/fs/download?path=%2Fv.mkv');
+    expect(w.find('.fv-fallback a').attributes('href')).toBe('/api/fs/download?path=%2Fv.avi');
   });
 
-  it('音频用原生 audio 指向 raw 地址；格式不支持时给下载兜底', async () => {
+  it('音频用原生 audio 指向 /fs/play; 格式不支持时给下载兜底', async () => {
     const w = mountViewer({ path: '/a.mp3', name: 'a.mp3', kind: 'audio' });
     const a = w.find('audio.fv-audio');
     expect(a.exists()).toBe(true);
-    expect(a.attributes('src')).toBe('/api/fs/raw?path=%2Fa.mp3');
+    expect(a.attributes('src')).toBe('/api/fs/play?path=%2Fa.mp3');
     expect(a.attributes('controls')).toBeDefined();
     await a.trigger('error');
     expect(w.find('.fv-fallback').text()).toContain('无法播放');

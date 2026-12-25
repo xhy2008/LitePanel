@@ -201,6 +201,7 @@ func TestFSPreviewRequiresFiles(t *testing.T) {
 	h := newHarness(t)
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/api/fs/raw?path=/a", ""},
+		{"GET", "/api/fs/play?path=/a", ""},
 		{"GET", "/api/fs/text?path=/a", ""},
 		{"PUT", "/api/fs/text", `{"path":"/a","content":"x"}`},
 	} {

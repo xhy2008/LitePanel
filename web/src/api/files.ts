@@ -152,6 +152,17 @@ export function rawUrl(path: string): string {
   return `/api/fs/raw?path=${encodeURIComponent(path)}`;
 }
 
+/**
+ * 在线播放地址（视频/音频）。
+ *
+ * 与 rawUrl 分开：原生支持的格式（MP4/WebM/MP3 等）后端直接发原字节，
+ * AVI/MKV 等浏览器播不了的视频由后端用 ffmpeg 转成 H.264/AAC 的 MP4
+ * 再按 Range 发送（首次播放需要等待转码，结果会缓存）。
+ */
+export function playUrl(path: string): string {
+  return `/api/fs/play?path=${encodeURIComponent(path)}`;
+}
+
 export interface FsTextFile {
   path: string;
   content: string;

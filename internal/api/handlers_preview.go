@@ -29,16 +29,37 @@ func handleFSRaw(svc Files) http.HandlerFunc {
 			return
 		}
 		defer f.File.Close()
-
-		w.Header().Set("Content-Disposition", inlineDisposition(f.Name))
-		w.Header().Set("Content-Type", downloadContentType(f.MIME))
-		// nosniff：阻止浏览器把未知二进制猜成 HTML/脚本执行。
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		// sandbox：万一用户直接导航到一个 .html/.svg，脚本也不能以面板源
-		// 身份运行（面板无鉴权且同源，同源脚本能调用全部文件接口）。
-		w.Header().Set("Content-Security-Policy", "sandbox")
-		http.ServeContent(w, r, f.Name, f.ModTime, f.File)
+		serveInlineMedia(w, r, f)
 	}
+}
+
+// handleFSPlay 是在线播放端点：原生格式按原字节流发（Range），浏览器
+// 播不了的 AVI/MKV 等由服务端用 ffmpeg 转成 MP4 再按 Range 发。
+func handleFSPlay(svc Files) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := queryPath(w, r)
+		if !ok {
+			return
+		}
+		f, err := svc.Play(r.Context(), p)
+		if err != nil {
+			writeFSError(w, err)
+			return
+		}
+		defer f.File.Close()
+		serveInlineMedia(w, r, f)
+	}
+}
+
+func serveInlineMedia(w http.ResponseWriter, r *http.Request, f filemgr.Opened) {
+	w.Header().Set("Content-Disposition", inlineDisposition(f.Name))
+	w.Header().Set("Content-Type", downloadContentType(f.MIME))
+	// nosniff：阻止浏览器把未知二进制猜成 HTML/脚本执行。
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// sandbox：万一用户直接导航到一个 .html/.svg，脚本也不能以面板源
+	// 身份运行（面板无鉴权且同源，同源脚本能调用全部文件接口）。
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	http.ServeContent(w, r, f.Name, f.ModTime, f.File)
 }
 
 func handleFSTextRead(svc Files) http.HandlerFunc {

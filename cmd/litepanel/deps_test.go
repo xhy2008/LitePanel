@@ -137,6 +137,25 @@ func TestBuildDepsWiresUploadRoot(t *testing.T) {
 	}
 }
 
+// 转码缓存目录与上传暂存一样必须接成 db 同级的绝对路径：空值会让它落到
+// 系统临时目录，重启/清盘后缓存丢失且面板不知道自己占了哪块盘。
+func TestBuildDepsWiresTranscodeRoot(t *testing.T) {
+	db := openTestDB(t)
+	cfg := config.Config{DBPath: filepath.Join(t.TempDir(), "litepanel.db")}
+	deps := buildDeps(db, cfg, ws.NewHub(), false, nil)
+	svc, ok := deps.Files.(*filemgr.Service)
+	if !ok {
+		t.Fatalf("Files 不是 *filemgr.Service: %T", deps.Files)
+	}
+	root := svc.TranscodeRoot()
+	if root == "" || !filepath.IsAbs(root) {
+		t.Fatalf("TranscodeRoot 必须是绝对路径, got %q", root)
+	}
+	if filepath.Dir(root) != filepath.Dir(cfg.DBPath) {
+		t.Errorf("转码缓存该与 db 同级: %q vs %q", root, cfg.DBPath)
+	}
+}
+
 // 磁盘枚举接的是真实 /proc/mounts：roots 空 = 地址栏没有一个盘。
 func TestBuildDepsFilesRootsWork(t *testing.T) {
 	db := openTestDB(t)

@@ -422,6 +422,7 @@ func newFileService(db *store.DB, cfg config.Config, hub *ws.Hub) *filemgr.Servi
 		// "没写这一项"（配置层已经拒掉了显式的 0）。
 		JobConcurrency: cfg.JobConcurrency,
 		UploadRoot:     uploadRootFor(cfg.DBPath),
+		TranscodeRoot:  transcodeRootFor(cfg.DBPath),
 		// 回收站按盘分置：这里给的是**目录名**（每个盘根下各建一个），
 		// 不是某个绝对路径 —— cfg 里那个键以前叫 trash_path，绝对路径的
 		// 语义已经没了（config 会拒绝旧键）。

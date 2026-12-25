@@ -28,3 +28,9 @@ func firstLine(s string) string {
 func uploadRootFor(dbPath string) string {
 	return filepath.Join(filepath.Dir(dbPath), "uploads")
 }
+
+// transcodeRootFor 从 db 路径推出视频转码缓存目录（<db 同级>/transcode）。
+// 理由与 uploadRootFor 相同：必须是绝对路径、必然可写、且不污染用户目录。
+func transcodeRootFor(dbPath string) string {
+	return filepath.Join(filepath.Dir(dbPath), "transcode")
+}
