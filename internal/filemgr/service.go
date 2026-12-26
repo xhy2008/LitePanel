@@ -121,7 +121,7 @@ type Options struct {
 	// UploadRoot 是分块暂存目录。空 = <db_path 同级>/uploads（装配层负责）。
 	UploadRoot string
 	// TranscodeRoot 是 AVI 等浏览器不能直接播的视频转码缓存目录
-	// （装配层给 <db_path 同级>/transcode）。空 = 系统临时目录下。
+	// （装配层给 /tmp/litepanel-transcode，即 tmpfs 内存盘）。空 = 系统临时目录下。
 	TranscodeRoot string
 	// UploadTTL 覆盖闲置上限，零值 = DefaultUploadTTL。
 	UploadTTL time.Duration

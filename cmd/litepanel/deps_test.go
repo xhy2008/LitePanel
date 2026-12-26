@@ -137,8 +137,8 @@ func TestBuildDepsWiresUploadRoot(t *testing.T) {
 	}
 }
 
-// 转码缓存目录与上传暂存一样必须接成 db 同级的绝对路径：空值会让它落到
-// 系统临时目录，重启/清盘后缓存丢失且面板不知道自己占了哪块盘。
+// 转码缓存必须落在 /tmp 内存盘（tmpfs），避免大视频把所剩不多的系统盘
+// 写满；重启后 /tmp 自动清空，重新播放时按需再转。
 func TestBuildDepsWiresTranscodeRoot(t *testing.T) {
 	db := openTestDB(t)
 	cfg := config.Config{DBPath: filepath.Join(t.TempDir(), "litepanel.db")}
@@ -147,12 +147,8 @@ func TestBuildDepsWiresTranscodeRoot(t *testing.T) {
 	if !ok {
 		t.Fatalf("Files 不是 *filemgr.Service: %T", deps.Files)
 	}
-	root := svc.TranscodeRoot()
-	if root == "" || !filepath.IsAbs(root) {
-		t.Fatalf("TranscodeRoot 必须是绝对路径, got %q", root)
-	}
-	if filepath.Dir(root) != filepath.Dir(cfg.DBPath) {
-		t.Errorf("转码缓存该与 db 同级: %q vs %q", root, cfg.DBPath)
+	if root := svc.TranscodeRoot(); root != "/tmp/litepanel-transcode" {
+		t.Errorf("转码缓存应在 /tmp 内存盘, got %q", root)
 	}
 }
 

@@ -134,7 +134,7 @@ func openOutput(path, name, mime string, srcMod time.Time) (Opened, error) {
 
 func (s *Service) playTranscoded(ctx context.Context, op Opened, audioOnly bool) (Opened, error) {
 	dir := s.transcodeDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Opened{}, fmt.Errorf("%w: 创建转码缓存目录失败 (%v)", ErrTranscodeFailed, err)
 	}
 	key := transcodeKey(op, audioOnly)

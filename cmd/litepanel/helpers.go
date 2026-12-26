@@ -29,8 +29,9 @@ func uploadRootFor(dbPath string) string {
 	return filepath.Join(filepath.Dir(dbPath), "uploads")
 }
 
-// transcodeRootFor 从 db 路径推出视频转码缓存目录（<db 同级>/transcode）。
-// 理由与 uploadRootFor 相同：必须是绝对路径、必然可写、且不污染用户目录。
-func transcodeRootFor(dbPath string) string {
-	return filepath.Join(filepath.Dir(dbPath), "transcode")
+// transcodeRootFor 返回视频转码缓存目录：/tmp 是 tmpfs（内存盘），
+// 转码结果放这里读写快，且重启自动清空、不占系统盘（/ 只剩几 G）。
+// 上限/过期清理仍由 filemgr 的缓存回收负责，避免把内存盘用满。
+func transcodeRootFor() string {
+	return "/tmp/litepanel-transcode"
 }
