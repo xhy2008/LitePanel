@@ -28,7 +28,8 @@ function pump() {
   while (active < MAX_ACTIVE && waiters.length) {
     const w = waiters.shift()!;
     if (w.canceled) continue;
-    active++;
+    // w.start() 内部负责 active++；这里不能再加一次，否则每唤醒一个
+    // 排队者就多占一个永久名额，几轮之后名额泄漏光，后面的图片全卡住。
     w.start();
   }
 }
