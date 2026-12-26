@@ -133,6 +133,8 @@ func NewRouter(static fs.FS, deps Deps) chi.Router {
 			a.Get("/fs/download", handleFSDownload(deps.Files))
 			a.Get("/fs/raw", handleFSRaw(deps.Files))
 			a.Get("/fs/play", handleFSPlay(deps.Files))
+			a.Get("/fs/hls/playlist", handleFSHLSPlaylist(deps.Files))
+			a.Get("/fs/hls/segment", handleFSHLSSegment(deps.Files))
 			a.Get("/fs/thumb", handleFSThumb(deps.Files))
 			a.Get("/fs/dirsize", handleFSDirSize(deps.Files))
 			a.Get("/fs/text", handleFSTextRead(deps.Files))

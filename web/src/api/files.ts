@@ -163,6 +163,23 @@ export function playUrl(path: string): string {
   return `/api/fs/play?path=${encodeURIComponent(path)}`;
 }
 
+/**
+ * HLS 按需分片播放列表地址（hls.js 用）。
+ * 后端 ffprobe 探测时长返回 VOD .m3u8；播放/拖动时 hls.js 按分片请求，
+ * 后端才用 ffmpeg 即时转对应时间段，不用等整文件转码。
+ */
+export function hlsPlaylistUrl(path: string): string {
+  return `/api/fs/hls/playlist?path=${encodeURIComponent(path)}`;
+}
+
+/** 浏览器原生能直接播的容器；其余视频由 HLS 按需转码接管。 */
+const NATIVE_VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/ogg']);
+
+export function needsHlsVideo(mime: string): boolean {
+  const m = (mime || '').toLowerCase().split(';')[0].trim();
+  return m.startsWith('video/') && !NATIVE_VIDEO_MIMES.has(m);
+}
+
 export interface FsTextFile {
   path: string;
   content: string;

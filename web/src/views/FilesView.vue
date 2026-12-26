@@ -67,6 +67,7 @@ const viewing = ref<{
   path: string;
   name: string;
   kind: PreviewKind;
+  mime: string;
   images?: Array<{ path: string; name: string }>;
   imageIndex?: number;
 } | null>(null);
@@ -81,10 +82,10 @@ function openViewer(e: FsEntry) {
       .filter((x) => previewKind(x) === 'image')
       .map((x) => ({ path: joinPath(store.dir, x.name), name: x.name }));
     const idx = images.findIndex((x) => x.path === path);
-    viewing.value = { path, name: e.name, kind, images, imageIndex: idx < 0 ? 0 : idx };
+    viewing.value = { path, name: e.name, kind, mime: e.mime, images, imageIndex: idx < 0 ? 0 : idx };
     return;
   }
-  viewing.value = { path, name: e.name, kind };
+  viewing.value = { path, name: e.name, kind, mime: e.mime };
 }
 
 // 保存后盘上的大小/时间变了，列表里那一行要跟着更新。
@@ -688,6 +689,7 @@ onUnmounted(() => {
       :path="viewing.path"
       :name="viewing.name"
       :kind="viewing.kind"
+      :mime="viewing.mime"
       :images="viewing.images"
       :image-index="viewing.imageIndex"
       @close="viewing = null"

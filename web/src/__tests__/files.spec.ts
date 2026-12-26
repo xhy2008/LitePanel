@@ -15,6 +15,8 @@ import {
   previewVerb,
   rawUrl,
   playUrl,
+  hlsPlaylistUrl,
+  needsHlsVideo,
   readText,
   writeText,
 } from '../api/files';
@@ -270,6 +272,17 @@ describe('rawUrl / 文本 API', () => {
   });
   it('playUrl 编码路径中的特殊字符', () => {
     expect(playUrl('/DISK/out/视频 1.avi')).toBe('/api/fs/play?path=%2FDISK%2Fout%2F%E8%A7%86%E9%A2%91%201.avi');
+  });
+  it('hlsPlaylistUrl 编码路径；非原生视频才走 HLS', () => {
+    expect(hlsPlaylistUrl('/DISK/out/视频 1.avi')).toBe(
+      '/api/fs/hls/playlist?path=%2FDISK%2Fout%2F%E8%A7%86%E9%A2%91%201.avi',
+    );
+    expect(needsHlsVideo('video/x-msvideo')).toBe(true);
+    expect(needsHlsVideo('video/x-matroska; charset=binary')).toBe(true);
+    expect(needsHlsVideo('video/mp4')).toBe(false);
+    expect(needsHlsVideo('video/webm')).toBe(false);
+    expect(needsHlsVideo('audio/mpeg')).toBe(false);
+    expect(needsHlsVideo('image/png')).toBe(false);
   });
   it('readText / writeText 路径与请求体正确', async () => {
     const get = vi.fn(async () => ({ path: '/a.txt', content: 'hi', size: 2, mtime: 1 }));

@@ -14,13 +14,13 @@ import (
 	"time"
 )
 
-// 在线播放浏览器不能直接播的视频（AVI/MKV/FLV 等）。
+// 整文件转码（非浏览器音频转 MP4，以及 HLS 不可用时的视频兜底）。
 //
 // 浏览器 <video> 只认 MP4(WebM/Ogg) 容器与少数编码；AVI 里的 MJPEG/
-// Xvid/MPEG-4 Part 2 + PCM 无论扩展名怎么改都播不了。面板在服务端用
-// ffmpeg 转成 H.264 + AAC 的 MP4 并缓存（按 源路径+mtime+大小+配方
-// 生成键），再用 ServeContent 按 Range 发给浏览器 —— 拖动进度条与
-// 原生 MP4 一样工作。
+// Xvid/MPEG-4 Part 2 + PCM 无论扩展名怎么改都播不了。非原生视频的首选
+// 路径是按需 HLS 分片（见 hls.go，前端 hls.js 拖动按时间戳只转目标片）；
+// 这里负责整文件转成 H.264 + AAC 的 MP4 并缓存（按 源路径+mtime+大小+
+// 配方生成键），再用 ServeContent 按 Range 发给浏览器。
 //
 // ffmpeg 是可选依赖：没装时返回 ErrTranscodeUnavailable（前端仍可下载
 // 到本地播放）；首页列表/图片/音频/MP4 完全不受影响。
@@ -133,10 +133,6 @@ func openOutput(path, name, mime string, srcMod time.Time) (Opened, error) {
 }
 
 func (s *Service) playTranscoded(ctx context.Context, op Opened, audioOnly bool) (Opened, error) {
-	dir := s.transcodeDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return Opened{}, fmt.Errorf("%w: 创建转码缓存目录失败 (%v)", ErrTranscodeFailed, err)
-	}
 	key := transcodeKey(op, audioOnly)
 	ext := ".mp4"
 	mime := "video/mp4"
@@ -144,26 +140,45 @@ func (s *Service) playTranscoded(ctx context.Context, op Opened, audioOnly bool)
 		ext = ".m4a"
 		mime = "audio/mp4"
 	}
-	finalPath := filepath.Join(dir, key+ext)
-	// 已转好的直接复用：视频元素会发多个 Range 请求，第一次完成后的
-	// 后续请求（以及重新打开）都不应再跑一遍 ffmpeg。
-	if out, err := openOutput(finalPath, outputName(op.Name, audioOnly), mime, op.ModTime); err == nil {
+	finalPath := filepath.Join(s.transcodeDir(), key+ext)
+	name := outputName(op.Name, audioOnly)
+	return s.getOrTranscode(ctx, op, key, finalPath, name, mime, func(finalPath string) error {
+		return s.runTranscode(op, finalPath, audioOnly)
+	})
+}
+
+// getOrTranscode 是所有服务端转码产物（整文件 MP4 / HLS 分片）共用的
+// 缓存 + 单飞调度：缓存命中直接打开；未命中时同一 key 的并发请求
+// 共享一个后台任务，任务独立于请求 ctx 继续跑完并落盘。
+func (s *Service) getOrTranscode(
+	ctx context.Context,
+	op Opened,
+	key, finalPath, name, mime string,
+	run func(finalPath string) error,
+) (Opened, error) {
+	dir := filepath.Dir(finalPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Opened{}, fmt.Errorf("%w: 创建转码缓存目录失败 (%v)", ErrTranscodeFailed, err)
+	}
+	// 已转好的直接复用：视频元素/播放器会发多个 Range 或分片请求，
+	// 第一次完成后的后续请求（以及重新打开）都不应再跑一遍 ffmpeg。
+	if out, err := openOutput(finalPath, name, mime, op.ModTime); err == nil {
 		return out, nil
 	}
 
-	// 同一个源文件的并发请求（preload + Range）合并成一个转码任务，
-	// 否则浏览器一次打开能起两三个 ffmpeg 抢同一份 CPU/临时文件。
+	// 同一个源文件的并发请求合并成一个转码任务，否则浏览器一次打开
+	// 能起两三个 ffmpeg 抢同一份 CPU/临时文件。
 	s.transcodeMu.Lock()
 	if s.transcodeJobs == nil {
 		s.transcodeJobs = make(map[string]*transcodeJob)
 	}
 	if j, ok := s.transcodeJobs[key]; ok {
 		s.transcodeMu.Unlock()
-		return s.waitTranscode(ctx, j, finalPath, op, audioOnly, mime)
+		return s.waitTranscode(ctx, j, finalPath, name, mime, op.ModTime)
 	}
 	// 持锁复查一次缓存：上一个任务可能刚好在我们第一次 openOutput 之后
 	// 完成并删除了任务表项，不复查会白再转一遍。
-	if out, err := openOutput(finalPath, outputName(op.Name, audioOnly), mime, op.ModTime); err == nil {
+	if out, err := openOutput(finalPath, name, mime, op.ModTime); err == nil {
 		s.transcodeMu.Unlock()
 		return out, nil
 	}
@@ -171,21 +186,26 @@ func (s *Service) playTranscoded(ctx context.Context, op Opened, audioOnly bool)
 	s.transcodeJobs[key] = j
 	s.transcodeMu.Unlock()
 
-	// 转码独立于请求上下文：视频元素的第一个请求常因预加载/切页被浏览器
-	// 取消，若跟着取消会把转到一半的临时文件丢掉，下一次又重头来。等待者
+	// 转码独立于请求上下文：播放器的第一个请求常因预加载/切页被取消，
+	// 若跟着取消会把转到一半的临时文件丢掉，下一次又重头来。等待者
 	// 可以按自己的 ctx 离开，转码继续跑完并落缓存。
 	go func() {
-		err := s.runTranscode(op, finalPath, audioOnly)
+		err := run(finalPath)
 		s.transcodeMu.Lock()
 		j.err = err
 		delete(s.transcodeJobs, key)
 		close(j.done)
 		s.transcodeMu.Unlock()
 	}()
-	return s.waitTranscode(ctx, j, finalPath, op, audioOnly, mime)
+	return s.waitTranscode(ctx, j, finalPath, name, mime, op.ModTime)
 }
 
-func (s *Service) waitTranscode(ctx context.Context, j *transcodeJob, finalPath string, op Opened, audioOnly bool, mime string) (Opened, error) {
+func (s *Service) waitTranscode(
+	ctx context.Context,
+	j *transcodeJob,
+	finalPath, name, mime string,
+	srcMod time.Time,
+) (Opened, error) {
 	select {
 	case <-ctx.Done():
 		return Opened{}, ctx.Err()
@@ -194,10 +214,42 @@ func (s *Service) waitTranscode(ctx context.Context, j *transcodeJob, finalPath 
 	if j.err != nil {
 		return Opened{}, j.err
 	}
-	return openOutput(finalPath, outputName(op.Name, audioOnly), mime, op.ModTime)
+	return openOutput(finalPath, name, mime, srcMod)
 }
 
 func (s *Service) runTranscode(op Opened, finalPath string, audioOnly bool) error {
+	return s.runFFmpegFile(finalPath, ".transcode-*.mp4", transcodeTimeout, true, func(tmpPath string) []string {
+		args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", op.Path}
+		if audioOnly {
+			args = append(args,
+				"-vn",
+				"-c:a", "aac", "-b:a", "192k", "-ac", "2",
+				"-movflags", "+faststart", tmpPath,
+			)
+		} else {
+			args = append(args,
+				"-map", "0:v:0?", "-map", "0:a:0?",
+				// yuv420p 的 H.264 兼容性最广；奇数尺寸会被 libx264 拒绝，
+				// 向下取偶（不放大）。
+				"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+				"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+				"-c:a", "aac", "-b:a", "128k", "-ac", "2",
+				"-movflags", "+faststart", tmpPath,
+			)
+		}
+		return args
+	})
+}
+
+// runFFmpegFile 执行一次 ffmpeg 并原子落盘：先写同目录临时文件，成功且
+// 非空后 rename 成 finalPath，失败清理临时文件。输出格式由 buildArgs 末尾
+// 显式指定（不能靠临时文件扩展名碰运气）。
+func (s *Service) runFFmpegFile(
+	finalPath, tmpPattern string,
+	timeout time.Duration,
+	prune bool,
+	buildArgs func(tmpPath string) []string,
+) error {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return ErrTranscodeUnavailable
@@ -205,10 +257,10 @@ func (s *Service) runTranscode(op Opened, finalPath string, audioOnly bool) erro
 	transcodeSem <- struct{}{}
 	defer func() { <-transcodeSem }()
 
-	ctx, cancel := context.WithTimeout(context.Background(), transcodeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	tmp, err := os.CreateTemp(filepath.Dir(finalPath), ".transcode-*.mp4")
+	tmp, err := os.CreateTemp(filepath.Dir(finalPath), tmpPattern)
 	if err != nil {
 		return fmt.Errorf("%w: 创建临时文件失败 (%v)", ErrTranscodeFailed, err)
 	}
@@ -216,30 +268,12 @@ func (s *Service) runTranscode(op Opened, finalPath string, audioOnly bool) erro
 	_ = tmp.Close()
 	defer os.Remove(tmpPath)
 
-	args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", op.Path}
-	if audioOnly {
-		args = append(args,
-			"-vn",
-			"-c:a", "aac", "-b:a", "192k", "-ac", "2",
-			"-movflags", "+faststart", tmpPath,
-		)
-	} else {
-		args = append(args,
-			"-map", "0:v:0?", "-map", "0:a:0?",
-			// yuv420p 的 H.264 兼容性最广；奇数尺寸会被 libx264 拒绝，
-			// 向下取偶（不放大）。
-			"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-			"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-			"-c:a", "aac", "-b:a", "128k", "-ac", "2",
-			"-movflags", "+faststart", tmpPath,
-		)
-	}
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := exec.CommandContext(ctx, bin, buildArgs(tmpPath)...)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("%w: 转码超时（超过 %s）", ErrTranscodeFailed, transcodeTimeout)
+			return fmt.Errorf("%w: 转码超时（超过 %s）", ErrTranscodeFailed, timeout)
 		}
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 400 {
@@ -256,7 +290,9 @@ func (s *Service) runTranscode(op Opened, finalPath string, audioOnly bool) erro
 	if err := os.Rename(tmpPath, finalPath); err != nil {
 		return fmt.Errorf("%w: 保存转码结果失败 (%v)", ErrTranscodeFailed, err)
 	}
-	s.pruneTranscodeDir(filepath.Dir(finalPath), finalPath)
+	if prune {
+		s.pruneTranscodeDir(filepath.Dir(finalPath), finalPath)
+	}
 	return nil
 }
 

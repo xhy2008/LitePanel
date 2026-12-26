@@ -103,10 +103,13 @@ type Service struct {
 	thumbMu    sync.Mutex
 	thumbCache map[string]Thumbnail
 
-	// 非浏览器原生格式视频的转码缓存目录与进行中的任务（见 transcode.go）。
+	// 非浏览器原生格式视频的转码/HLS 分片缓存目录与进行中的任务（见 transcode.go、hls.go）。
 	transcodeRoot string
 	transcodeMu   sync.Mutex
 	transcodeJobs map[string]*transcodeJob
+	// HLS 时长探测内存缓存（键：路径+mtime+大小）。见 hls.go。
+	hlsMetaMu sync.Mutex
+	hlsMeta   map[string]hlsMetaEntry
 }
 
 // Options 是装配参数。零值可用（procDir 默认 "/proc"）。

@@ -202,6 +202,8 @@ func TestFSPreviewRequiresFiles(t *testing.T) {
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/api/fs/raw?path=/a", ""},
 		{"GET", "/api/fs/play?path=/a", ""},
+		{"GET", "/api/fs/hls/playlist?path=/a", ""},
+		{"GET", "/api/fs/hls/segment?path=/a&index=0", ""},
 		{"GET", "/api/fs/text?path=/a", ""},
 		{"PUT", "/api/fs/text", `{"path":"/a","content":"x"}`},
 	} {

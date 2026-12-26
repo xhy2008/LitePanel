@@ -10,13 +10,16 @@ import type { Extension } from '@codemirror/state';
 import VueEasyLightbox from 'vue-easy-lightbox';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { downloadUrl, playUrl, rawUrl, readText, writeText } from '../../api/files';
+import { downloadUrl, hlsPlaylistUrl, needsHlsVideo, playUrl, rawUrl, readText, writeText } from '../../api/files';
+import type Hls from 'hls.js';
 
 // 在线查看 / 简单编辑（图片、视频、文本）。
 //
 // 四类内容各自用最合适的现成方案：
 //   - 图片：vue-easy-lightbox（触屏双指缩放、拖动、旋转、PC 滚轮/键盘）
-//   - 视频/音频：浏览器原生 <video>/<audio>（后端 /fs/play 对 AVI 等格式转码并支持 Range 拖动）
+//   - 原生视频/音频：<video>/<audio> 直连 /fs/play（Range 拖动）
+//   - AVI/MKV 等非原生视频：hls.js + 后端按需 HLS 分片，拖动按时间戳
+//     只转目标分片，不用等整文件转码
 //   - 文本：CodeMirror 6（行号、撤销重做、搜索、按文件名懒加载语法高亮）
 //
 // 这个组件只做编排与状态展示，不自己实现手势/编辑引擎。它被 FilesView
@@ -33,11 +36,13 @@ const props = withDefaults(
     path: string;
     name: string;
     kind: 'image' | 'video' | 'audio' | 'text';
+    /** 后端按内容识别的 MIME；视频据此判断原生播放还是 HLS 接管。 */
+    mime?: string;
     /** 当前目录里的图片列表（图片模式下左右切换用）；空时退化为单张。 */
     images?: ViewerImage[];
     imageIndex?: number;
   }>(),
-  { images: () => [], imageIndex: 0 },
+  { mime: '', images: () => [], imageIndex: 0 },
 );
 const emit = defineEmits<{ close: []; saved: [] }>();
 
@@ -154,12 +159,17 @@ function onKey(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  viewerAlive = true;
   window.addEventListener('keydown', onKey);
   window.addEventListener('keydown', onImageKey, true);
   if (props.kind === 'text') void loadText();
   if (props.kind === 'image') void nextTick(startZoomWatch);
+  if (isHlsVideo.value) void setupHlsPlayback();
 });
 onUnmounted(() => {
+  viewerAlive = false;
+  hlsSeq++;
+  destroyHls();
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('keydown', onImageKey, true);
   if (zoomObserver) zoomObserver.disconnect();
@@ -168,10 +178,63 @@ onUnmounted(() => {
 
 // ---- 图片 / 视频 ----
 
-const mediaSrc = computed(() => playUrl(props.path));
+const isHlsVideo = computed(() => props.kind === 'video' && needsHlsVideo(props.mime));
+const hlsMode = ref<'direct' | 'hls' | 'native-hls' | 'fallback'>('direct');
+const mediaSrc = computed(() => {
+  if (!isHlsVideo.value) return playUrl(props.path);
+  if (hlsMode.value === 'native-hls') return hlsPlaylistUrl(props.path);
+  if (hlsMode.value === 'fallback') return playUrl(props.path);
+  return undefined;
+});
+const videoEl = ref<HTMLVideoElement | null>(null);
+let hls: Hls | null = null;
+let hlsSeq = 0;
+let viewerAlive = true;
+
+function destroyHls() {
+  if (!hls) return;
+  const inst = hls;
+  hls = null;
+  inst.destroy();
+}
+
+// 用 hls.js 接管非原生视频：只请求播放列表和当前时间分片，拖动由
+// hls.js 计算时间戳对应分片，不再依赖 MP4 的 moov 字节索引。
+async function setupHlsPlayback() {
+  const seq = ++hlsSeq;
+  try {
+    const { default: HlsCtor } = await import('hls.js');
+    if (!viewerAlive || seq !== hlsSeq) return;
+    const video = videoEl.value;
+    if (!video) return;
+    if (HlsCtor.isSupported()) {
+      destroyHls();
+      // 只预取约 3 个分片（12 秒），起播快、不会一打开就催后端转几十秒；
+      // 用户拖到更远位置时 hls.js 再按目标时间请求对应分片。
+      hls = new HlsCtor({ enableWorker: true, maxBufferLength: 12 });
+      hls.on(HlsCtor.Events.ERROR, (_event, data) => {
+        if (!data?.fatal || seq !== hlsSeq || !viewerAlive) return;
+        // 播放列表/分片加载失败（例如没装 ffmpeg）：退回整文件转码路径，
+        // 由 video 的 error 事件决定是否显示下载兜底。
+        destroyHls();
+        hlsMode.value = 'fallback';
+        mediaLoading.value = true;
+      });
+      hls.loadSource(hlsPlaylistUrl(props.path));
+      hls.attachMedia(video);
+      hlsMode.value = 'hls';
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      // Safari 原生 HLS：直接让 <video> 拉 m3u8。
+      hlsMode.value = 'native-hls';
+    } else {
+      hlsMode.value = 'fallback';
+    }
+  } catch {
+    if (viewerAlive && seq === hlsSeq) hlsMode.value = 'fallback';
+  }
+}
+
 const mediaError = ref(false);
-// 非浏览器原生格式（AVI 等）首次播放要等后端 ffmpeg 转码完成才有响应；
-// 给个明确提示，别让用户对着一块黑屏猜。
 const mediaLoading = ref(props.kind === 'video' || props.kind === 'audio');
 function onMediaReady() {
   mediaLoading.value = false;
@@ -315,6 +378,7 @@ function onImageKey(e: KeyboardEvent) {
       >
         <video
           v-if="props.kind === 'video' && !mediaError"
+          ref="videoEl"
           class="fv-video"
           :src="mediaSrc"
           controls

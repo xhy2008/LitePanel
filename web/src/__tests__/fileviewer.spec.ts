@@ -29,6 +29,35 @@ vi.mock('dompurify', () => ({
       html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, ''),
   },
 }));
+const hlsMock = vi.hoisted(() => ({ supported: true, instances: [] as any[] }));
+vi.mock('hls.js', () => {
+  class FakeHls {
+    static Events = { ERROR: 'error' };
+    static isSupported() {
+      return hlsMock.supported;
+    }
+    handlers: Record<string, (...args: any[]) => void> = {};
+    source = '';
+    media: any = null;
+    destroyed = false;
+    constructor() {
+      hlsMock.instances.push(this);
+    }
+    on(evt: string, cb: (...args: any[]) => void) {
+      this.handlers[evt] = cb;
+    }
+    loadSource(u: string) {
+      this.source = u;
+    }
+    attachMedia(el: any) {
+      this.media = el;
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  }
+  return { default: FakeHls };
+});
 vi.mock('codemirror', () => ({ basicSetup: [] }));
 vi.mock('@codemirror/theme-one-dark', () => ({ oneDark: [] }));
 vi.mock('@codemirror/language-data', () => ({ languages: [] }));
@@ -44,6 +73,7 @@ function mountViewer(props: {
   path: string;
   name: string;
   kind: 'image' | 'video' | 'audio' | 'text';
+  mime?: string;
   images?: Array<{ path: string; name: string }>;
   imageIndex?: number;
 }) {
@@ -53,6 +83,8 @@ function mountViewer(props: {
 beforeEach(() => {
   get.mockReset();
   put.mockReset();
+  hlsMock.supported = true;
+  hlsMock.instances.length = 0;
   resetApi();
   setApi({ get, put } as never, vi.fn() as never);
   document.body.innerHTML = '';
@@ -256,12 +288,13 @@ describe('FileViewer 图片画廊切换', () => {
 });
 
 describe('FileViewer 视频与图片', () => {
-  it('视频用原生 video 指向 /fs/play; 加载完成前显示加载提示，格式不支持时给下载兜底', async () => {
-    const w = mountViewer({ path: '/v.avi', name: 'v.avi', kind: 'video' });
+  it('MP4 原生视频直连 /fs/play（不走 HLS）; 加载完成前显示加载提示，格式不支持时给下载兜底', async () => {
+    const w = mountViewer({ path: '/v.mp4', name: 'v.mp4', kind: 'video', mime: 'video/mp4' });
     const v = w.find('video.fv-video');
     expect(v.exists()).toBe(true);
-    expect(v.attributes('src')).toBe('/api/fs/play?path=%2Fv.avi');
+    expect(v.attributes('src')).toBe('/api/fs/play?path=%2Fv.mp4');
     expect(v.attributes('controls')).toBeDefined();
+    expect(hlsMock.instances).toHaveLength(0);
     expect(w.find('.fv-media-loading').exists()).toBe(true);
     expect(w.find('.fv-fallback').exists()).toBe(false);
     await v.trigger('loadedmetadata');
@@ -269,7 +302,37 @@ describe('FileViewer 视频与图片', () => {
     expect(w.find('.fv-fallback').exists()).toBe(false);
     await v.trigger('error');
     expect(w.find('.fv-fallback').text()).toContain('无法播放');
-    expect(w.find('.fv-fallback a').attributes('href')).toBe('/api/fs/download?path=%2Fv.avi');
+    expect(w.find('.fv-fallback a').attributes('href')).toBe('/api/fs/download?path=%2Fv.mp4');
+  });
+
+  it('AVI 等非原生视频由 hls.js 接管：加载播放列表并绑定 video，不走整文件转码', async () => {
+    const w = mountViewer({ path: '/v.avi', name: 'v.avi', kind: 'video', mime: 'video/x-msvideo' });
+    await flushPromises();
+    const v = w.find('video.fv-video');
+    expect(v.exists()).toBe(true);
+    expect(v.attributes('src')).toBeUndefined();
+    expect(hlsMock.instances).toHaveLength(1);
+    const inst = hlsMock.instances[0];
+    expect(inst.source).toBe('/api/fs/hls/playlist?path=%2Fv.avi');
+    expect(inst.media).toBe(v.element);
+    expect(w.find('.fv-media-loading').exists()).toBe(true);
+    await v.trigger('loadedmetadata');
+    expect(w.find('.fv-media-loading').exists()).toBe(false);
+    w.unmount();
+    expect(inst.destroyed).toBe(true);
+  });
+
+  it('HLS 致命错误时退回 /fs/play 整文件转码路径，仍失败则显示下载兜底', async () => {
+    const w = mountViewer({ path: '/v.avi', name: 'v.avi', kind: 'video', mime: 'video/x-msvideo' });
+    await flushPromises();
+    const inst = hlsMock.instances[0];
+    inst.handlers['error']({}, { fatal: true });
+    await flushPromises();
+    const v = w.find('video.fv-video');
+    expect(inst.destroyed).toBe(true);
+    expect(v.attributes('src')).toBe('/api/fs/play?path=%2Fv.avi');
+    await v.trigger('error');
+    expect(w.find('.fv-fallback').text()).toContain('无法播放');
   });
 
   it('音频用原生 audio 指向 /fs/play; 格式不支持时给下载兜底', async () => {
