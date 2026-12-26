@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // Open 的契约核心不是"能读出字节"，而是头部三元组的来源：
@@ -134,5 +136,24 @@ func TestOpenNameIsSingleSegment(t *testing.T) {
 	defer o.File.Close()
 	if strings.ContainsRune(o.Name, os.PathSeparator) {
 		t.Errorf("Name 含路径分隔符: %q", o.Name)
+	}
+}
+
+// FIFO/设备等特殊文件必须在 open 之前拒绝，否则打开无写端 FIFO 会永久阻塞。
+func TestOpenRejectsNonRegular(t *testing.T) {
+	svc := NewService(Options{})
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "p")
+	if err := unix.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("创建 FIFO 失败: %v", err)
+	}
+	if _, err := svc.Open(context.Background(), fifo); !errors.Is(err, ErrNotRegular) {
+		t.Errorf("FIFO 应 ErrNotRegular, got %v", err)
+	}
+	if _, err := svc.Thumb(context.Background(), fifo); !errors.Is(err, ErrNotRegular) {
+		t.Errorf("Thumb FIFO 应 ErrNotRegular, got %v", err)
+	}
+	if _, err := svc.ReadText(context.Background(), fifo); !errors.Is(err, ErrNotRegular) {
+		t.Errorf("ReadText FIFO 应 ErrNotRegular, got %v", err)
 	}
 }

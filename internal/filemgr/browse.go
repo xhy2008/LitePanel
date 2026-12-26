@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -172,11 +173,12 @@ func List(ctx context.Context, dir string, opts ListOptions) (ListPage, error) {
 	}
 	// 类型由文件内容识别（mimetype），不靠扩展名推断。只对本页条目做：
 	// 一页最多 500 个文件，本页之外不碰内容。
-	for i := range pageRows {
-		if err := ctx.Err(); err != nil {
-			return ListPage{}, err
-		}
-		pageRows[i].mime = mimeOfPath(filepath.Join(full, pageRows[i].name), pageRows[i].isDir)
+	//
+	// 并发识别：每个文件都要 open+read 头几百字节，500 个图片/视频在
+	// 机械盘或冷缓存上是 500 次串行随机读，打开目录会长时间转圈。
+	// 有界并发（16）把等待压到原来的 1/16 左右，同时给磁盘队列留护栏。
+	if err := fillMIMEs(ctx, full, pageRows); err != nil {
+		return ListPage{}, err
 	}
 	entries := make([]Entry, 0, len(pageRows))
 	for _, r := range pageRows {
@@ -353,13 +355,79 @@ func extOf(name string) string {
 	return strings.ToLower(filepath.Ext(name))
 }
 
+// mimeWorkers 是本页 MIME 识别的最大并发数。
+const mimeWorkers = 16
+
+// fillMIMEs 并发填充 pageRows[i].mime，保持行序不变。
+//
+// ctx 取消时必须收手：旧目录请求不能在用户切走后继续把 500 个文件读完，
+// 否则切目录越快、后台磁盘读反而越多。每个 worker 写的是不同下标的
+// 结构体字段，互不重叠，不需要额外锁。
+func fillMIMEs(ctx context.Context, dir string, rows []row) error {
+	if len(rows) == 0 {
+		return ctx.Err()
+	}
+	workers := min(mimeWorkers, len(rows))
+	if workers == 1 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rows[0].mime = mimeOfPath(filepath.Join(dir, rows[0].name), rows[0].isDir)
+		return nil
+	}
+	workCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	indexes := make(chan int)
+	var wg sync.WaitGroup
+	var errOnce sync.Once
+	var firstErr error
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range indexes {
+				if err := workCtx.Err(); err != nil {
+					errOnce.Do(func() { firstErr = err })
+					return
+				}
+				rows[i].mime = mimeOfPath(filepath.Join(dir, rows[i].name), rows[i].isDir)
+			}
+		}()
+	}
+
+feed:
+	for i := range rows {
+		select {
+		case indexes <- i:
+		case <-workCtx.Done():
+			errOnce.Do(func() { firstErr = workCtx.Err() })
+			break feed
+		}
+	}
+	close(indexes)
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return ctx.Err()
+}
+
 // mimeOfPath 用 mimetype 按文件内容识别类型（不是扩展名）。
 //
 // 目录不打开（内容是空，不该被判成 text/plain）；识别失败（悬空链接、
 // 权限不足）退回 application/octet-stream —— 与前端的"未知"图标一致。
+//
+// **只读普通文件**：FIFO/套接字/字符设备在 open/read 时会阻塞（/tmp 里
+// 的命名管道会让整个列表请求永远挂住）。先用 Stat 判类型，符号链接指向
+// 普通文件仍然照常识别。
 func mimeOfPath(path string, isDir bool) string {
 	if isDir {
 		return "inode/directory"
+	}
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return "application/octet-stream"
 	}
 	m, err := mimetype.DetectFile(path)
 	if err != nil {

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // 目录列举（设计 8.1）。测试的地基是两条真实性：
@@ -578,5 +580,51 @@ func TestListCountsDirsAndFiles(t *testing.T) {
 	}
 	if p2.Dirs != 3 || p2.Files != 3 {
 		t.Errorf("显示隐藏应 3 文件夹 + 3 文件, got dirs=%d files=%d", p2.Dirs, p2.Files)
+	}
+}
+
+// /tmp 里有命名管道（GMfifo*）：列表若对所有条目直接 mimetype.DetectFile，
+// open 一个没有写端的 FIFO 会永久阻塞，整个目录页永远停在"加载中"。
+// 特殊文件必须跳过内容识别并正常出现在列表里（MIME 退回未知）。
+func TestListDoesNotBlockOnFIFO(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "GMfifo1")
+	if err := unix.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("创建 FIFO 失败: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	type res struct {
+		p   ListPage
+		err error
+	}
+	done := make(chan res, 1)
+	go func() {
+		p, err := List(context.Background(), dir, ListOptions{})
+		done <- res{p, err}
+	}()
+	select {
+	case got := <-done:
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		var found bool
+		for _, e := range got.p.Entries {
+			if e.Name == "GMfifo1" {
+				found = true
+				if e.MIME != "application/octet-stream" {
+					t.Errorf("FIFO 的 MIME 应为未知, got %q", e.MIME)
+				}
+			}
+			if e.Name == "a.txt" && !strings.HasPrefix(e.MIME, "text/plain") {
+				t.Errorf("普通文件 MIME 仍应按内容识别, got %q", e.MIME)
+			}
+		}
+		if !found {
+			t.Errorf("FIFO 应出现在列表中: %v", namesOf(got.p))
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("List 卡在 FIFO 上，未在超时内返回")
 	}
 }

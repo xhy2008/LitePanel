@@ -83,6 +83,16 @@ func (s *Service) ReadText(ctx context.Context, p string) (TextFile, error) {
 	if err != nil {
 		return TextFile{}, err
 	}
+	pre, err := os.Stat(full)
+	if err != nil {
+		return TextFile{}, fmt.Errorf("打开失败 (%v): %w", p, err)
+	}
+	if pre.IsDir() {
+		return TextFile{}, fmt.Errorf("%w: %s", ErrIsDirectory, full)
+	}
+	if !pre.Mode().IsRegular() {
+		return TextFile{}, fmt.Errorf("%w: %s", ErrNotRegular, full)
+	}
 	f, err := os.Open(full)
 	if err != nil {
 		return TextFile{}, fmt.Errorf("打开失败 (%v): %w", p, err)
@@ -94,6 +104,9 @@ func (s *Service) ReadText(ctx context.Context, p string) (TextFile, error) {
 	}
 	if fi.IsDir() {
 		return TextFile{}, fmt.Errorf("%w: %s", ErrIsDirectory, full)
+	}
+	if !fi.Mode().IsRegular() {
+		return TextFile{}, fmt.Errorf("%w: %s", ErrNotRegular, full)
 	}
 	if fi.Size() > MaxTextBytes {
 		return TextFile{}, fmt.Errorf("%w: %d 字节", ErrTextTooLarge, fi.Size())

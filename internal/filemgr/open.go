@@ -18,6 +18,12 @@ import (
 // 正好说反，用户在屏幕上读到的是自相矛盾的一句话。
 var ErrIsDirectory = errors.New("是目录")
 
+// ErrNotRegular 表示目标是 FIFO、套接字、设备等特殊文件。
+//
+// 这类文件不能按"普通文件"打开：打开一个没有写端的 FIFO 会永久阻塞，
+// 把一次下载/预览/缩略图请求连同 goroutine 一起卡死。API 映射 400。
+var ErrNotRegular = errors.New("不是普通文件")
+
 // Opened 是一个已打开、可读的文件。
 //
 // 为什么把 Name/Size/ModTime 一起带出来而不让调用方再 Stat 一次：下载
@@ -63,6 +69,19 @@ func (s *Service) Open(ctx context.Context, p string) (Opened, error) {
 	}
 	base := path.Base(named)
 
+	// 先 Stat 再 Open：Open 本身就会阻塞在无写端的 FIFO 上，所以类型
+	// 检查必须在打开之前做。符号链接由 Stat 跟随，链接到普通文件照常可读。
+	pre, err := os.Stat(full)
+	if err != nil {
+		return Opened{}, fmt.Errorf("打开失败 (%v): %w", p, err)
+	}
+	if pre.IsDir() {
+		return Opened{}, fmt.Errorf("%w: %s", ErrIsDirectory, full)
+	}
+	if !pre.Mode().IsRegular() {
+		return Opened{}, fmt.Errorf("%w: %s", ErrNotRegular, full)
+	}
+
 	f, err := os.Open(full)
 	if err != nil {
 		return Opened{}, fmt.Errorf("打开失败 (%v): %w", p, err)
@@ -77,6 +96,10 @@ func (s *Service) Open(ctx context.Context, p string) (Opened, error) {
 	if fi.IsDir() {
 		f.Close()
 		return Opened{}, fmt.Errorf("%w: %s", ErrIsDirectory, full)
+	}
+	if !fi.Mode().IsRegular() {
+		f.Close()
+		return Opened{}, fmt.Errorf("%w: %s", ErrNotRegular, full)
 	}
 	m, err := mimetype.DetectReader(f)
 	if err != nil {

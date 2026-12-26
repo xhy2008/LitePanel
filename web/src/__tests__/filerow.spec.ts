@@ -22,8 +22,28 @@ function mk(over: Record<string, unknown> = {}) {
 }
 
 // 长按是定时器驱动的，用假时钟才能既快又确定地跨过 500ms 阈值。
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+// happy-dom 自带 IntersectionObserver 但不会自动触发回调；测试里用一个
+// 观察即视为可见的替身，让"进入视口才请求缩略图"以外的用例照常立即渲染。
+const origIO = (globalThis as any).IntersectionObserver;
+class VisibleIO {
+  cb: (entries: Array<{ isIntersecting: boolean }>) => void;
+  constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+    this.cb = cb;
+  }
+  observe() {
+    this.cb([{ isIntersecting: true }]);
+  }
+  disconnect() {}
+}
+beforeEach(() => {
+  vi.useFakeTimers();
+  (globalThis as any).IntersectionObserver = VisibleIO;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  if (origIO === undefined) delete (globalThis as any).IntersectionObserver;
+  else (globalThis as any).IntersectionObserver = origIO;
+});
 
 // happy-dom 不带 TouchEvent 构造器，造一个只带 touches 的普通事件。
 // 必须带 touches：组件里靠 e.touches.length 区分单指长按与双指缩放。
@@ -129,6 +149,7 @@ describe('FileRow', () => {
       entry: entry({ name: 'p.png', mime: 'image/png' }),
       path: '/data/p.png',
     });
+    await w.vm.$nextTick();
     const img = w.find('img.thumb');
     expect(img.exists()).toBe(true);
     expect(img.attributes('src')).toBe(thumbUrl('/data/p.png'));
@@ -137,9 +158,41 @@ describe('FileRow', () => {
     expect(w.find('.ic').exists()).toBe(true);
   });
 
-  it('音频也走缩略图接口（没封面就靠 error 退回音频图标）', () => {
+  it('音频也走缩略图接口（没封面就靠 error 退回音频图标）', async () => {
     const w = mk({ entry: entry({ name: 'a.mp3', mime: 'audio/mpeg' }), path: '/data/a.mp3' });
+    await w.vm.$nextTick();
     expect(w.find('img.thumb').attributes('src')).toBe(thumbUrl('/data/a.mp3'));
+  });
+
+  it('缩略图等进入视口附近才请求（不一次性发几百个请求）', async () => {
+    const cbs: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+    const orig = (globalThis as any).IntersectionObserver;
+    class FakeIO {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        cbs.push(cb);
+      }
+      observe() {}
+      disconnect() {}
+    }
+    (globalThis as any).IntersectionObserver = FakeIO;
+    try {
+      const w = mk({
+        entry: entry({ name: 'p.png', mime: 'image/png' }),
+        path: '/data/p.png',
+      });
+      expect(w.find('img.thumb').exists()).toBe(false);
+      expect(cbs).toHaveLength(1);
+      cbs[0]([{ isIntersecting: false }]);
+      await w.vm.$nextTick();
+      expect(w.find('img.thumb').exists()).toBe(false);
+      cbs[0]([{ isIntersecting: true }]);
+      await w.vm.$nextTick();
+      expect(w.find('img.thumb').attributes('src')).toBe(thumbUrl('/data/p.png'));
+      await w.find('img.thumb').trigger('error');
+    } finally {
+      if (orig === undefined) delete (globalThis as any).IntersectionObserver;
+      else (globalThis as any).IntersectionObserver = orig;
+    }
   });
 
   it('目录与普通文本不请求缩略图', () => {

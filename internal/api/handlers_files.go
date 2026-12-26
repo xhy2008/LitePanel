@@ -254,6 +254,10 @@ func writeFSError(w http.ResponseWriter, err error) {
 		// 那句提示的意思正好相反，合并的话必有一侧对用户说反话。
 		// 回 400 而不是 404 —— 目录确实在，只是不能这么下载。
 		writeError(w, http.StatusBadRequest, "is_directory", err.Error())
+	case errors.Is(err, filemgr.ErrNotRegular):
+		// FIFO/套接字/设备不能当普通文件读写：回 400 说清原因，
+		// 而不是让请求卡死在 open 上。
+		writeError(w, http.StatusBadRequest, "not_regular", err.Error())
 	case errors.Is(err, filemgr.ErrTrashUnwritable):
 		// 422 而不是 500：500 的意思是"面板坏了"，而这里坏的是环境
 		// （盘根只读 / 没权限），面板的行为完全正确 —— 它拒绝了一次会

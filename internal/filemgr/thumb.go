@@ -71,6 +71,9 @@ func (s *Service) Thumb(ctx context.Context, p string) (Thumbnail, error) {
 	if fi.IsDir() {
 		return Thumbnail{}, fmt.Errorf("%w: %s", ErrIsDirectory, full)
 	}
+	if !fi.Mode().IsRegular() {
+		return Thumbnail{}, fmt.Errorf("%w: %s", ErrNotRegular, full)
+	}
 	cacheKey := fmt.Sprintf("%s|%d|%d", full, fi.ModTime().UnixNano(), fi.Size())
 	if cached, ok := s.getThumbCache(cacheKey); ok {
 		return cached, nil

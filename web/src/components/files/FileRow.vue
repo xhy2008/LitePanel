@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import AppIcon from '../AppIcon.vue';
 import { iconFor, sizeLabel, mtimeLabel, hasThumbnail, thumbUrl } from '../../api/files';
+import { acquireThumbSlot } from '../../composables/thumbQueue';
 import type { FsEntry } from '../../api/files';
 
 // 文件列表的一行。
@@ -27,12 +28,107 @@ const emit = defineEmits<{
 }>();
 
 // 缩略图加载失败（没封面 / 没装 ffmpeg / 不支持的图片格式）就退回类型图标。
+//
+// 进入视口附近才申请加载名额：几百行的目录如果一挂载就全部发缩略图请求，
+// 后端会同时解码几百张图/起一堆 ffmpeg，看起来就是打开目录一直加载。
 const thumbFailed = ref(false);
-watch(
-  () => [props.path, props.entry.name, props.entry.mime],
-  () => (thumbFailed.value = false),
-);
-const showThumb = () => !!props.path && hasThumbnail(props.entry) && !thumbFailed.value;
+const thumbSrc = ref('');
+const thumbWrap = ref<HTMLElement | null>(null);
+let observer: IntersectionObserver | null = null;
+let cancelPending: (() => void) | null = null;
+let releaseSlot: (() => void) | null = null;
+let alive = true;
+let loadSeq = 0;
+
+const wantsThumb = () => !!props.path && hasThumbnail(props.entry) && !thumbFailed.value;
+
+function releaseThumb() {
+  if (cancelPending) {
+    cancelPending();
+    cancelPending = null;
+  }
+  if (releaseSlot) {
+    releaseSlot();
+    releaseSlot = null;
+  }
+}
+
+function resetThumb() {
+  loadSeq++;
+  if (observer) {
+    observer.disconnect();
+    observer = null;
+  }
+  releaseThumb();
+  thumbFailed.value = false;
+  thumbSrc.value = '';
+  if (wantsThumb()) observeThumb();
+}
+
+function loadThumb() {
+  if (!wantsThumb() || thumbSrc.value) return;
+  const seq = loadSeq;
+  cancelPending = acquireThumbSlot((release) => {
+    cancelPending = null;
+    if (!alive || seq !== loadSeq || !wantsThumb()) {
+      release();
+      return;
+    }
+    releaseSlot = release;
+    thumbSrc.value = thumbUrl(props.path || '');
+  });
+}
+
+function observeThumb() {
+  // 测试环境（happy-dom）没有 IntersectionObserver：直接按可见处理。
+  if (typeof IntersectionObserver === 'undefined') {
+    loadThumb();
+    return;
+  }
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      if (observer) {
+        observer.disconnect();
+        observer = null;
+      }
+      loadThumb();
+    },
+    { rootMargin: '120px 0px' },
+  );
+  if (thumbWrap.value) observer.observe(thumbWrap.value);
+}
+
+function onThumbLoad() {
+  if (releaseSlot) {
+    const r = releaseSlot;
+    releaseSlot = null;
+    r();
+  }
+}
+
+function onThumbError() {
+  thumbFailed.value = true;
+  thumbSrc.value = '';
+  onThumbLoad();
+}
+
+onMounted(() => {
+  alive = true;
+  if (wantsThumb()) observeThumb();
+});
+
+onUnmounted(() => {
+  alive = false;
+  loadSeq++;
+  if (observer) {
+    observer.disconnect();
+    observer = null;
+  }
+  releaseThumb();
+});
+
+watch(() => [props.path, props.entry.name, props.entry.mime], resetThumb);
 
 // 长按阈值：与移动端惯例一致（~500ms）。太短会让普通点击误弹菜单,
 // 太长则不像长按。
@@ -117,15 +213,15 @@ function onContextMenu(e: MouseEvent) {
     >
       <span class="box"><AppIcon v-if="selected" name="check" :size="13" /></span>
     </div>
-    <div class="thumbwrap">
+    <div ref="thumbWrap" class="thumbwrap">
       <img
-        v-if="showThumb()"
+        v-if="thumbSrc && !thumbFailed"
         class="thumb"
-        :src="thumbUrl(props.path || '')"
+        :src="thumbSrc"
         alt=""
-        loading="lazy"
         draggable="false"
-        @error="thumbFailed = true"
+        @load="onThumbLoad"
+        @error="onThumbError"
       />
       <AppIcon v-else class="ic" :name="iconFor(entry)" :size="20" />
     </div>

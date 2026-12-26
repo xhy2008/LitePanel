@@ -102,6 +102,7 @@ func TestFSPlayErrorMapping(t *testing.T) {
 		code   string
 	}{
 		{filemgr.ErrNotMedia, http.StatusUnsupportedMediaType, "not_media"},
+		{filemgr.ErrNotRegular, http.StatusBadRequest, "not_regular"},
 		{filemgr.ErrTranscodeUnavailable, http.StatusNotImplemented, "transcode_unavailable"},
 		{filemgr.ErrTranscodeFailed, http.StatusUnprocessableEntity, "transcode_failed"},
 	} {
