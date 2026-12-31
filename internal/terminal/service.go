@@ -273,6 +273,11 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if _, err := ReconcileMeta(s.db, func() ([]string, error) { return names, nil }); err != nil {
 		return err
 	}
+	// 面板启动时对已有 tmux server 补上扩展按键选项（旧版本面板建的
+	// server 可能还没开；新会话创建时也会再确保一次）。
+	if err := EnsureExtendedKeys(s.bin); err != nil {
+		return err
+	}
 	// 名字取 tmux 现场而非库：库里有死尸行，给尸体上膛没意义。
 	// 排序让错误信息可预期（map 遍历随机）。
 	sort.Strings(names)

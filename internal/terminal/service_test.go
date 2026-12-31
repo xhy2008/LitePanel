@@ -78,6 +78,43 @@ func TestServiceCreateMakesRealTmuxSession(t *testing.T) {
 	}
 }
 
+// 新建会话后 tmux 全局选项必须开启 extended-keys / csi-u（pi 启动检查项）。
+// 保存并恢复原值，避免影响同包其他测试。
+func TestCreateSessionEnablesExtendedKeys(t *testing.T) {
+	svc, ctx := newServiceEnv(t)
+	restore := func(opt string) func() {
+		out, _ := exec.Command(DefaultBin, "show-options", "-gv", opt).Output()
+		prev := strings.TrimSpace(string(out))
+		return func() {
+			if prev != "" {
+				_ = exec.Command(DefaultBin, "set-option", "-g", opt, prev).Run()
+			}
+		}
+	}
+	defer restore("extended-keys")()
+	defer restore("extended-keys-format")()
+	meta, err := svc.Create(ctx, SessionInput{Title: "扩展按键"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer KillSession(DefaultBin, meta.TmuxName)
+
+	out, err := exec.Command(DefaultBin, "show-options", "-gv", "extended-keys").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "on" && got != "always" {
+		t.Fatalf("extended-keys 应开启, got %q", got)
+	}
+	// tmux 3.5+ 才支持 csi-u 格式；本项目目标机 3.6。旧版本只要求 on。
+	out, err = exec.Command(DefaultBin, "show-options", "-gv", "extended-keys-format").Output()
+	if err == nil {
+		if got := strings.TrimSpace(string(out)); got != "csi-u" {
+			t.Fatalf("extended-keys-format 应为 csi-u, got %q", got)
+		}
+	}
+}
+
 // tmux 侧会话被手动删除（kill-session / 最后一个会话把 server 也带走）后，
 // List 必须把库里那行一并清掉，刷新浏览器不再显示成"丢失"。
 func TestServiceListDropsDeletedTmuxSession(t *testing.T) {

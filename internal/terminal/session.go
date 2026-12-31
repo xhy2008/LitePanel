@@ -129,6 +129,19 @@ func newSessionWithHistoryLimit(bin, name string, args []string, limit int) ([]b
 	return out, nil
 }
 
+// EnsureExtendedKeys 让 tmux 支持扩展按键上报（pi 等 TUI 启动时依赖）：
+//   - extended-keys=on：允许 pane 内程序请求扩展按键；
+//   - extended-keys-format=csi-u（tmux 3.5+）：pi 最推荐的转发格式。
+//
+// 第二条在旧版 tmux 上不存在，失败时忽略（不能因此破坏建会话/对账）。
+func EnsureExtendedKeys(bin string) error {
+	if out, err := exec.Command(bin, "set-option", "-g", "extended-keys", "on").CombinedOutput(); err != nil {
+		return fmt.Errorf("set-option extended-keys: %v (%s)", err, bytes.TrimSpace(out))
+	}
+	_, _ = exec.Command(bin, "set-option", "-g", "extended-keys-format", "csi-u").CombinedOutput()
+	return nil
+}
+
 // CreateSession 建会话并 attach 一条 control 连接。
 //
 // history-limit 只能在 pane 创建**之前**设。它虽然写作 session 选项，
@@ -160,6 +173,13 @@ func CreateSession(bin, name string, o SessionOpts) (*Session, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("new-session %s: %v (%s)", name, err, bytes.TrimSpace(out))
+	}
+	// pi 等 TUI 会检查 tmux 是否开启 extended-keys（否则修改版 Enter 键
+	// 如 Shift+Enter / Ctrl+Enter 无法区分），并给出警告。新会话默认把
+	// tmux 全局选项设好；tmux < 3.5 不认 extended-keys-format，旧版本
+	// 只设 extended-keys（忽略 format 失败）。
+	if err := EnsureExtendedKeys(bin); err != nil {
+		return nil, err
 	}
 	// 从这里开始，tmux 里那个叫 name 的会话是**我们刚造的**，后面任何一步
 	// 失败都得把它收掉 —— 否则它是个没人登记过的残：死因清理扫不到它
