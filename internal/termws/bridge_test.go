@@ -286,6 +286,33 @@ func TestReplayFallsBackToCaptureAfterRestart(t *testing.T) {
 	if !strings.Contains(msg.payload, "kept51") {
 		t.Fatalf("重启后回放缺历史（capture 兜底没生效）: %q", msg.payload)
 	}
+	if strings.HasSuffix(msg.payload, "\n") || strings.HasSuffix(msg.payload, "\r") {
+		t.Fatalf("capture 回放末尾不该带空行（会顶出大段可滚动空白）: %q", msg.payload)
+	}
+}
+
+// 空白屏幕的会话（例如 shell 刚建还没输出）不能把整屏空行回放给浏览器：
+// 那会变成终端顶部一大片可滚动的空白，刷新后因为已有实时输出才消失。
+func TestReplaySkipsBlankFreshPane(t *testing.T) {
+	m, fh := newManager(t)
+	id := testID()
+	name := "lp-" + id
+	// 用 sleep 占住 pane，不输出任何内容，保证 capture 是纯空行。
+	if out, err := exec.Command(terminal.DefaultBin, "new-session", "-d", "-s", name, "sleep 60").CombinedOutput(); err != nil {
+		t.Fatalf("造空白会话失败: %v (%s)", err, out)
+	}
+	t.Cleanup(func() { _ = terminal.KillSession(terminal.DefaultBin, name) })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := m.Ensure(ctx, id); err != nil {
+		t.Fatalf("接管失败: %v", err)
+	}
+	fh.triggerJoin("term:"+id, new(any))
+	time.Sleep(300 * time.Millisecond)
+	if n := fh.singlesCount(); n != 0 {
+		msg, _ := fh.lastSingle()
+		t.Fatalf("空白屏幕不该回放（%d 条）: %q", n, msg.payload)
+	}
 }
 
 // 5. 浏览器按键要真的进到 pane 并被 shell 执行

@@ -178,6 +178,10 @@ function makeRuntime(id: number): TermRuntime {
       dropped.value = n;
     },
   });
+  // 先订阅再报尺寸：新建会话此刻桥接还没接管它，先发 resize 会被当成
+  // 未知会话丢掉（tmux 停在 100×28，屏幕错位）；订阅让桥接先 attach/adopt，
+  // 随后的 resize 帧才能转给 tmux。
+  const unsub = client.subscribeTerm(channel, (p) => rt.onPayload(p));
   rt.attach();
 
   // 把触摸滑动接到 xterm 元素上：TUI 全屏程序/鼠标模式由合成滚轮驱动，
@@ -194,7 +198,6 @@ function makeRuntime(id: number): TermRuntime {
     onScroll: (s: ScrollSample) => rt.scroll(s.direction, { x: s.x, y: s.y }),
   });
 
-  const unsub = client.subscribeTerm(channel, (p) => rt.onPayload(p));
   const statusOff = client.onStatus((s) => {
     wsStatus.value = s as typeof wsStatus.value;
     if (s === 'online') rt.onOpen(); // 只重报尺寸，绝不补发断线期间的按键
@@ -433,7 +436,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="view term" :class="{ fs: termOverlay }" :style="termStyle">
+  <div class="view term" :class="{ fs: termOverlay, kb: keyboardOpen }" :style="termStyle">
     <div v-if="store.unavailable" class="tip err">
       <AppIcon name="alert" :size="16" />
       <span>终端不可用：{{ store.error || '服务端未启用终端模块（需要 tmux）' }}</span>
@@ -544,6 +547,7 @@ onUnmounted(() => {
         v-if="isPhone && activeRow && !deadActive"
         :ctrl="ctrlArmed"
         :alt="altArmed"
+        :flush="keyboardOpen"
         @key="onKeybarKey"
         @toggle="onKeybarToggle"
         @dismiss="dismissKeyboard"
@@ -612,6 +616,11 @@ onUnmounted(() => {
   z-index: 100;
   background: var(--bg);
   padding: 6px;
+}
+.term.kb {
+  /* 输入法弹出时压掉底部留白与元素间距，把空间还给终端行数。 */
+  gap: 4px;
+  padding: 4px 4px 0;
 }
 .bar {
   display: flex;

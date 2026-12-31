@@ -467,8 +467,15 @@ func (m *Manager) ReplayFor(id string, sub any) {
 	if len(snap) == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if cap2, err := e.sess.CaptureAll(ctx); err == nil && cap2 != "" {
-			m.hub.SendBinTo(sub, ch, []byte(cap2))
+		if cap2, err := e.sess.CaptureAll(ctx); err == nil {
+			// capture-pane 每行都带换行：末尾的空行/换行若原样写进 xterm，
+			// 会把光标顶到屏幕底部甚至推进 scrollback，形成一大片可滚动的
+			// 空白（新会话 shell 尚未输出时尤其明显）。去掉尾部换行；
+			// 整屏为空时什么都不发，等实时输出自己画提示符。
+			cap2 = strings.TrimRight(cap2, "\r\n")
+			if cap2 != "" {
+				m.hub.SendBinTo(sub, ch, []byte(cap2))
+			}
 		}
 		return
 	}

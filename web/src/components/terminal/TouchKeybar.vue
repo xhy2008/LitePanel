@@ -6,7 +6,7 @@ import type { SpecialKey } from '../../composables/terminalKeys';
 // 用户点一下 Ctrl 键盘就没了；阻止默认焦点移动才能保持输入法常驻。
 // Ctrl/Alt 是 sticky 修饰键：点亮后下一次按键（包括软键盘输入）会带修饰，
 // 随后自动复位。
-const props = defineProps<{ ctrl: boolean; alt: boolean }>();
+const props = defineProps<{ ctrl: boolean; alt: boolean; flush?: boolean }>();
 const emit = defineEmits<{
   key: [key: SpecialKey];
   toggle: [mod: 'ctrl' | 'alt'];
@@ -60,7 +60,7 @@ function press(e: Event, d: KeyDef) {
 </script>
 
 <template>
-  <div class="keybar" role="toolbar" aria-label="终端快捷键">
+  <div class="keybar" :class="{ flush: props.flush }" role="toolbar" aria-label="终端快捷键">
     <div class="kr">
       <button
         v-for="d in row1"
@@ -116,6 +116,11 @@ function press(e: Event, d: KeyDef) {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
+}
+.keybar.flush {
+  /* 软键盘弹出时紧贴输入法上沿：去掉安全区与底边留白，避免中间空一大条
+     压缩终端可见行数（iOS 的 safe-area inset 在键盘弹出时仍可能非零）。 */
+  padding-bottom: 1px;
 }
 .kr {
   display: flex;

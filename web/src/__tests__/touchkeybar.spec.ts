@@ -43,6 +43,11 @@ describe('终端小键盘', () => {
     expect(w.emitted('toggle')).toEqual([['ctrl'], ['alt']]);
   });
 
+  it('flush 模式去掉底部安全区留白，紧贴输入法上沿', () => {
+    const w = mount(TouchKeybar, { props: { ctrl: false, alt: false, flush: true } });
+    expect(w.find('.keybar').classes()).toContain('flush');
+  });
+
   it('收起键盘按钮发 dismiss', async () => {
     const w = mount(TouchKeybar, { props: { ctrl: false, alt: false } });
     await w.find('[data-key="dismiss"]').trigger('pointerdown');

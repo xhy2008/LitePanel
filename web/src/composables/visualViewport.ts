@@ -21,6 +21,13 @@ export interface ViewportInput {
   innerHeight: number;
   innerWidth: number;
   vv?: VisualViewportLike | null;
+  /**
+   * 无键盘时的基准可见高度。部分 Android 浏览器（resizes-content）键盘弹出时
+   * window.innerHeight 会一起变矮，单看 innerHeight 与 visualViewport 的差值
+   * 永远是 0；用记录下来的页面基准高度对比才能认出键盘弹出。
+   * 省略时退回 innerHeight（保持纯函数旧行为）。
+   */
+  baselineHeight?: number;
 }
 
 export interface ViewportState {
@@ -41,7 +48,8 @@ export function viewportStateOf(input: ViewportInput): ViewportState {
   const width = input.vv && input.vv.width > 0 ? input.vv.width : innerW;
   const top = Math.max(0, input.vv?.offsetTop ?? 0);
   const left = Math.max(0, input.vv?.offsetLeft ?? 0);
-  const keyboardHeight = Math.max(0, innerH - (top + height));
+  const baseline = input.baselineHeight && input.baselineHeight > 0 ? input.baselineHeight : innerH;
+  const keyboardHeight = Math.max(0, baseline - (top + height));
   return {
     width,
     height,
@@ -52,17 +60,35 @@ export function viewportStateOf(input: ViewportInput): ViewportState {
   };
 }
 
+// 页面进入后的基准高度与宽度（module 内保存，视图重挂载也不会把键盘高度
+// 误当成新的基准）。宽度大幅变化（转屏）时重置基准。
+let baseHeight = 0;
+let baseWidth = 0;
+
 function readViewport(): ViewportState {
   if (typeof window === 'undefined') {
     return { width: 0, height: 0, left: 0, top: 0, keyboardHeight: 0, keyboardOpen: false };
   }
   const vv = window.visualViewport;
+  const innerHeight = window.innerHeight || 0;
+  const innerWidth = window.innerWidth || 0;
+  const vvLike = vv
+    ? { height: vv.height, width: vv.width, offsetTop: vv.offsetTop, offsetLeft: vv.offsetLeft }
+    : null;
+  const width = vvLike && vvLike.width > 0 ? vvLike.width : innerWidth;
+  const height = vvLike && vvLike.height > 0 ? vvLike.height : innerHeight;
+  if (baseHeight <= 0 || Math.abs(width - baseWidth) > 50) {
+    baseWidth = width;
+    baseHeight = height;
+  } else if (height > baseHeight) {
+    // 地址栏收起等让可见高度变大：基准跟着抬高，别把差额误判成键盘。
+    baseHeight = height;
+  }
   return viewportStateOf({
-    innerHeight: window.innerHeight || 0,
-    innerWidth: window.innerWidth || 0,
-    vv: vv
-      ? { height: vv.height, width: vv.width, offsetTop: vv.offsetTop, offsetLeft: vv.offsetLeft }
-      : null,
+    innerHeight,
+    innerWidth,
+    vv: vvLike,
+    baselineHeight: baseHeight,
   });
 }
 

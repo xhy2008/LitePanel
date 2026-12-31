@@ -40,4 +40,27 @@ describe('可见视口与软键盘判定', () => {
     expect(s.keyboardOpen).toBe(false);
     expect(s.height).toBe(430);
   });
+
+  it('resizes-content 键盘弹出：对比无键盘基准高度仍能识别键盘', () => {
+    const s = viewportStateOf({
+      innerHeight: 430,
+      innerWidth: 390,
+      vv: { height: 430, width: 390, offsetTop: 0, offsetLeft: 0 },
+      baselineHeight: 844,
+    });
+    expect(s.keyboardOpen).toBe(true);
+    expect(s.keyboardHeight).toBe(414);
+    expect(s.height).toBe(430);
+  });
+
+  it('地址栏收起带来的高度增加不会误判成键盘', () => {
+    const s = viewportStateOf({
+      innerHeight: 844,
+      innerWidth: 390,
+      vv: { height: 780, width: 390, offsetTop: 0, offsetLeft: 0 },
+      baselineHeight: 844,
+    });
+    expect(s.keyboardOpen).toBe(false);
+    expect(s.keyboardHeight).toBe(64);
+  });
 });
