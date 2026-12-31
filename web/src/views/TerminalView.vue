@@ -15,11 +15,16 @@ import { useBreakpoint } from '../composables/useBreakpoint';
 import { useRoute, useRouter } from 'vue-router';
 import { tryWs, type WsClient } from '../api/ws';
 import { cwdOfQuery, stripCwd } from '../composables/cwdQuery';
+import TouchKeybar from '../components/terminal/TouchKeybar.vue';
+import { useVisualViewport } from '../composables/visualViewport';
+import { applyKeyModifiers, type KeyModifiers, type SpecialKey } from '../composables/terminalKeys';
+import { attachTouchScroll, type ScrollDirection, type ScrollSample } from '../composables/terminalTouch';
 
 // 终端视图（设计 7.4）。同一时刻只保留**一个** xterm 实例：每个实例都带着
 // 屏幕缓冲、一条 WS 订阅和一个尺寸轮询，留着"看过的全部"就是留着 N 份
-// 输出在往浏览器灌，而用户只看得到一个。切回来的画面由服务端重放补齐
-// （tmux 的 history-limit 才是历史的唯一归属，前端 scrollback 特意设 0）。
+// 输出在往浏览器灌，而用户只看得到一个。切回来的画面由服务端重放补齐。
+// 前端保留适量 scrollback（5000 行）让手机/桌面滚轮能滚当前会话输出；
+// 更长的历史仍归 tmux（history-limit）。
 const props = defineProps<{ wsClient?: WsClient }>();
 
 const store = useTerminalStore();
@@ -34,6 +39,10 @@ interface TermRuntime extends Runtime {
   id: number;
   checkSize(): void;
   onOpen(): void;
+  sendSpecial(key: SpecialKey, mods: KeyModifiers): void;
+  scroll(direction: ScrollDirection, point?: { x: number; y: number }): void;
+  focus(): void;
+  blur(): void;
 }
 
 const hosts = new Map<number, HTMLElement>();
@@ -43,6 +52,66 @@ const route = useRoute();
 const router = useRouter();
 const fullscreen = ref(false);
 const busy = computed(() => store.loading || store.creating);
+
+// 手机软键盘的可见视口。不同平台对键盘的视口策略不同（见 visualViewport.ts）：
+// 只要 visible viewport 明显变矮，就把终端做成贴着可见区域的浮层，小键盘
+// 自动落在键盘正上方，终端内容也在可见区内被 FitAddon 重新排成合适行数。
+const { viewport } = useVisualViewport();
+const keyboardOpen = computed(() => isPhone.value && viewport.value.keyboardOpen);
+const termOverlay = computed(() => isPhone.value && (fullscreen.value || keyboardOpen.value));
+const termStyle = computed(() => {
+  if (!termOverlay.value) return undefined;
+  const fallbackH = typeof window === 'undefined' ? 600 : window.innerHeight || 600;
+  const h = Math.max(160, Math.round(viewport.value.height || fallbackH));
+  const top = Math.max(0, Math.round(viewport.value.top));
+  return { top: `${top}px`, height: `${h}px` };
+});
+
+// 小键盘 sticky 修饰键。按下 Ctrl/Alt 后，下一次软键盘输入或小键盘按键带修饰，
+// 然后自动复位；再点一次也能取消。
+const ctrlArmed = ref(false);
+const altArmed = ref(false);
+
+function transformInput(s: string): string {
+  if (!ctrlArmed.value && !altArmed.value) return s;
+  const mods = { ctrl: ctrlArmed.value, alt: altArmed.value };
+  const out = applyKeyModifiers(s, mods);
+  ctrlArmed.value = false;
+  altArmed.value = false;
+  return out;
+}
+
+function resetModifiers() {
+  ctrlArmed.value = false;
+  altArmed.value = false;
+}
+
+function onKeybarKey(key: SpecialKey) {
+  const rt = runtimes.get(store.activeId);
+  rt?.sendSpecial(key, { ctrl: ctrlArmed.value, alt: altArmed.value });
+  resetModifiers();
+}
+
+function onKeybarToggle(mod: 'ctrl' | 'alt') {
+  if (mod === 'ctrl') ctrlArmed.value = !ctrlArmed.value;
+  else altArmed.value = !altArmed.value;
+}
+
+function dismissKeyboard() {
+  resetModifiers();
+  // 让 xterm 的隐藏 textarea 失焦：Android/iOS 上这才会收起软键盘。
+  runtimes.get(store.activeId)?.blur();
+}
+
+function toggleOverlay() {
+  if (keyboardOpen.value) {
+    // 键盘弹出时浮层由键盘驱动；这个按钮此时先收起键盘。
+    // 若用户本来就处于全屏，收键盘后仍保持全屏。
+    dismissKeyboard();
+    return;
+  }
+  fullscreen.value = !fullscreen.value;
+}
 
 // 抽屉
 const formOpen = ref(false);
@@ -84,9 +153,9 @@ function makeRuntime(id: number): TermRuntime {
   const term = new Terminal({
     cursorBlink: true,
     cursorStyle: 'bar',
-    // 历史只归 tmux：前端再留一份 scrollback，跨设备看到的就不是同一段
-    // 滚动区，而且两份会各自被不同的窗口尺寸重新折行。
-    scrollback: 0,
+    // 保留适量本地 scrollback 供触摸/滚轮滚动当前连接期间的输出；
+    // 更长的历史仍归 tmux（history-limit）。5000 与最小历史档一致，内存可控。
+    scrollback: 5000,
     fontSize: isPhone.value ? 13 : 14,
     fontFamily: "ui-monospace, SFMono-Regular, 'Roboto Mono', Menlo, monospace",
     macOptionIsMeta: true,
@@ -103,11 +172,26 @@ function makeRuntime(id: number): TermRuntime {
     channel,
     send: (p) => client!.sendTerm(channel, p),
     connected: () => client?.isOpen() ?? false,
+    transformInput,
     onDropped: (n) => {
       dropped.value = n;
     },
   });
   rt.attach();
+
+  // 把触摸滑动接到 xterm 元素上：TUI 全屏程序/鼠标模式由合成滚轮驱动，
+  // 普通缓冲区直接 scrollLines（见 useTerminal.ts 的 scroll）。
+  const touchEl = term.element ?? parent;
+  const detachTouch = attachTouchScroll(touchEl, {
+    stepPx: () => {
+      const rows = term.rows || 1;
+      const screen = touchEl.querySelector?.('.xterm-screen') as HTMLElement | null;
+      const height = screen?.getBoundingClientRect?.().height || touchEl.clientHeight || 0;
+      const cell = height > 0 ? height / rows : 18;
+      return Math.max(12, cell);
+    },
+    onScroll: (s: ScrollSample) => rt.scroll(s.direction, { x: s.x, y: s.y }),
+  });
 
   const unsub = client.subscribeTerm(channel, (p) => rt.onPayload(p));
   const statusOff = client.onStatus((s) => {
@@ -119,7 +203,12 @@ function makeRuntime(id: number): TermRuntime {
     id,
     checkSize: rt.checkSize,
     onOpen: rt.onOpen,
+    sendSpecial: rt.sendSpecial,
+    scroll: rt.scroll,
+    focus: rt.focus,
+    blur: rt.blur,
     dispose() {
+      detachTouch();
       unsub();
       statusOff();
       rt.dispose();
@@ -139,6 +228,10 @@ function lazyShell(id: number): TermRuntime {
       runtimes.focus(id);
     },
     onOpen() {},
+    sendSpecial() {},
+    scroll() {},
+    focus() {},
+    blur() {},
     dispose() {
       pending.delete(id);
     },
@@ -174,7 +267,32 @@ async function syncActive() {
   runtimes.focus(activeId.value || 0);
 }
 
-watch(activeId, syncActive);
+watch(activeId, () => {
+  resetModifiers();
+  void syncActive();
+});
+
+// 视口/键盘/全屏变化后立刻重排终端尺寸；250ms 定时器只是兜底，键盘弹起
+// 那一下等 250ms 才重排会看到内容被截断/留白。
+let fitRaf: number | null = null;
+function scheduleFit() {
+  void nextTick(() => {
+    const run = () => {
+      fitRaf = null;
+      runtimes.get(store.activeId)?.checkSize();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      if (fitRaf !== null) cancelAnimationFrame(fitRaf);
+      fitRaf = requestAnimationFrame(run);
+    } else {
+      run();
+    }
+  });
+}
+const layoutKey = computed(
+  () => `${viewport.value.width}:${viewport.value.height}:${viewport.value.top}:${termOverlay.value}`,
+);
+watch(layoutKey, scheduleFit);
 
 // 正在看的会话当场死掉：activeId 不变，上面的 watch 不会响。
 watch(deadActive, (dead) => {
@@ -296,12 +414,16 @@ onMounted(async () => {
   // 布局变化不一定触发 xterm 的 onResize（侧栏动画、软键盘收起、浏览器
   // 缩放），所以留一个便宜的兜底：只在当前会话上量一次，尺寸没变就什么都不发。
   tick = setInterval(() => runtimes.get(store.activeId)?.checkSize(), 250);
+  scheduleFit();
 });
 
 onUnmounted(() => {
   busyWatch.stop();
   if (tick) clearInterval(tick);
   tick = null;
+  if (fitRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(fitRaf);
+  fitRaf = null;
+  resetModifiers();
   offStatus?.();
   offStatus = null;
   runtimes.disposeAll();
@@ -310,7 +432,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="view term" :class="{ fs: fullscreen }">
+  <div class="view term" :class="{ fs: termOverlay }" :style="termStyle">
     <div v-if="store.unavailable" class="tip err">
       <AppIcon name="alert" :size="16" />
       <span>终端不可用：{{ store.error || '服务端未启用终端模块（需要 tmux）' }}</span>
@@ -366,8 +488,8 @@ onUnmounted(() => {
           <button class="ghost" :disabled="busy || store.unavailable" @click="store.reload()">
             <AppIcon name="info" :size="15" />刷新
           </button>
-          <button v-if="isPhone" class="ghost" @click="fullscreen = !fullscreen">
-            {{ fullscreen ? '退出全屏' : '全屏' }}
+          <button v-if="isPhone" class="ghost" @click="toggleOverlay">
+            {{ keyboardOpen ? '收起键盘' : fullscreen ? '退出全屏' : '全屏' }}
           </button>
         </div>
       </div>
@@ -416,6 +538,15 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+
+      <TouchKeybar
+        v-if="isPhone && activeRow && !deadActive"
+        :ctrl="ctrlArmed"
+        :alt="altArmed"
+        @key="onKeybarKey"
+        @toggle="onKeybarToggle"
+        @dismiss="dismissKeyboard"
+      />
     </template>
 
     <Sheet v-if="formOpen" title="新建终端会话" icon="terminal" @close="formOpen = false">
@@ -469,9 +600,15 @@ onUnmounted(() => {
   padding: 10px;
 }
 .term.fs {
+  /* top/height 由 termStyle 按 visualViewport 写入：键盘弹出时浮层正好
+     盖住可见区域，底部小键盘贴着键盘顶边。z-index 低于 Sheet(200)/
+     JobDrawer(150)，浮层里打开表单/抽屉不会被压在下面。 */
   position: fixed;
-  inset: 0;
-  z-index: 300;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
+  z-index: 100;
   background: var(--bg);
   padding: 6px;
 }
@@ -480,6 +617,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 .tabs {
   display: flex;
@@ -602,7 +740,7 @@ onUnmounted(() => {
 .stage {
   position: relative;
   flex: 1;
-  min-height: 260px;
+  min-height: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--card);
@@ -612,6 +750,10 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   padding: 6px 4px 6px 8px;
+}
+/* 触摸滑动由 terminalTouch 自己处理成滚动，不让浏览器当成页面平移/缩放。 */
+.pane :deep(.xterm) {
+  touch-action: none;
 }
 /* v-show 而不是 v-if：v-if 会把容器一起摘掉，重建时 xterm 要重新
    open() 一次（重新量字体、重新申请 canvas），切换会明显卡一下。

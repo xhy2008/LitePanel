@@ -38,12 +38,31 @@ class FakeTerm {
   written: (string | Uint8Array)[] = [];
   cols = 80;
   rows = 24;
+  modes = {
+    applicationCursorKeysMode: false,
+    mouseTrackingMode: 'none' as 'none' | 'x10' | 'vt200' | 'drag' | 'any',
+  };
+  buffer = { active: { type: 'normal' as 'normal' | 'alternate' } };
+  element: HTMLElement | undefined = undefined;
+  scrollCalls: number[] = [];
+  focusCalls = 0;
+  blurCalls = 0;
+  scrollLines(n: number) {
+    this.scrollCalls.push(n);
+  }
+  focus() {
+    this.focusCalls += 1;
+  }
+  blur() {
+    this.blurCalls += 1;
+  }
   // 容器尺寸。真终端里 cols/rows 是 fit 依据容器算出来的，
   // 容器没变时重复 fit 必须得到同一个值 —— 假对象也得遵守，
   // 否则"尺寸没变就不上报"这类守卫永远测不到（fit 每次都能造出新高值）。
   width = 800;
   height = 480;
   private dataCb: ((s: string) => void) | null = null;
+  private binaryCb: ((s: string) => void) | null = null;
   private resizeCb: ((s: { cols: number; rows: number }) => void) | null = null;
   disposed = false;
   write(b: Uint8Array | string) {
@@ -67,6 +86,10 @@ class FakeTerm {
     this.dataCb = cb;
     return { dispose: () => (this.dataCb = null) };
   }
+  onBinary(cb: (s: string) => void) {
+    this.binaryCb = cb;
+    return { dispose: () => (this.binaryCb = null) };
+  }
   onResize(cb: (s: { cols: number; rows: number }) => void) {
     this.resizeCb = cb;
     return { dispose: () => (this.resizeCb = null) };
@@ -77,6 +100,10 @@ class FakeTerm {
   /** 模拟用户在 xterm 里打字 */
   type(s: string) {
     this.dataCb?.(s);
+  }
+  /** 模拟 xterm 的 onBinary（默认鼠标编码等非 UTF-8 字节串） */
+  typeBinary(s: string) {
+    this.binaryCb?.(s);
   }
   /** 模拟 xterm 内部尺寸变了（write 时的自动换行也可能触发） */
   fireResize(cols: number, rows: number) {
@@ -302,5 +329,152 @@ describe('terminal 运行时：尺寸上报的失败重试', () => {
     up = true;
     rt.onOpen();
     expect(sent.map((f) => Array.from(f))).toEqual([[0x72, 0, 80, 0, 24]]);
+  });
+});
+
+describe('terminal 运行时：手机输入与滚动', () => {
+  it('transformInput 在 onData 边界施加 sticky Ctrl/Alt', () => {
+    const seen: string[] = [];
+    const { rt, term, sent } = boot({
+      transformInput: (s) => {
+        seen.push(s);
+        return s.toUpperCase();
+      },
+    });
+    rt.attach();
+    term.type('ls\r');
+    expect(seen).toEqual(['ls\r']);
+    expect(dec(sent.filter((f) => f[0] === 0x6b)[0])).toBe('kLS\r');
+  });
+
+  it('transformInput 返回空串时不发空按键帧', () => {
+    const { rt, term, sent } = boot({ transformInput: () => '' });
+    rt.attach();
+    const before = sent.length;
+    term.type('x');
+    expect(sent.length).toBe(before);
+  });
+
+  it('sendSpecial 遵循 DECCKM 与修饰参数', () => {
+    const { rt, term, sent } = boot();
+    rt.attach();
+    rt.sendSpecial('up');
+    rt.sendSpecial('up', { ctrl: true, alt: false });
+    term.modes.applicationCursorKeysMode = true;
+    rt.sendSpecial('home');
+    rt.sendSpecial('pgup');
+    rt.sendSpecial('ctrl');
+    const keys = sent.filter((f) => f[0] === 0x6b).map((f) => dec(f));
+    expect(keys).toEqual(['k\x1b[A', 'k\x1b[1;5A', 'k\x1bOH', 'k\x1b[5~']);
+  });
+
+  it('未连接时特殊键按丢弃计数，不发送', () => {
+    const dropped = vi.fn();
+    const { rt, sent } = boot({ connected: () => false, onDropped: dropped });
+    rt.attach();
+    const before = sent.length;
+    rt.sendSpecial('tab');
+    expect(sent.length).toBe(before);
+    expect(dropped).toHaveBeenCalledWith(1);
+  });
+
+  it('普通缓冲区触摸滚动直接 scrollLines', () => {
+    const { rt, term } = boot();
+    term.element = document.createElement('div');
+    rt.scroll(-1);
+    rt.scroll(1);
+    expect(term.scrollCalls).toEqual([-1, 1]);
+  });
+
+  it('全屏（alternate）缓冲区合成滚轮事件，xterm 再转方向键；键盘输入不套用 sticky 修饰', () => {
+    const transformed: string[] = [];
+    const { rt, term, sent } = boot({
+      transformInput: (s) => {
+        transformed.push(s);
+        return s;
+      },
+    });
+    term.element = document.createElement('div');
+    const screen = document.createElement('div');
+    screen.className = 'xterm-screen';
+    term.element.appendChild(screen);
+    rt.attach();
+    rt.sendSpecial('up'); // 先正常发一个键，确保 transformed 未被误触（sendSpecial 不走 onData）
+    expect(transformed).toEqual([]);
+
+    // 模拟 xterm 的 wheel 监听器在合成事件里触发 onData（方向键）
+    let wheelDelta = 0;
+    term.element.addEventListener('wheel', (ev) => {
+      wheelDelta = (ev as WheelEvent).deltaY;
+      term.type('\x1b[A');
+    });
+    term.buffer.active.type = 'alternate';
+    rt.scroll(1);
+    expect(wheelDelta).toBe(100);
+    expect(transformed).toEqual([]);
+    const last = sent.filter((f) => f[0] === 0x6b).pop()!;
+    expect(dec(last)).toBe('k\x1b[A');
+  });
+
+  it('鼠标追踪模式按 3 行合成一次滚轮报告，方向可反转', () => {
+    const { rt, term } = boot();
+    term.element = document.createElement('div');
+    term.buffer.active.type = 'alternate';
+    term.modes.mouseTrackingMode = 'vt200';
+    const events: number[] = [];
+    term.element.addEventListener('wheel', (ev) => events.push((ev as WheelEvent).deltaY));
+    rt.scroll(1);
+    rt.scroll(1);
+    expect(events).toEqual([]);
+    rt.scroll(1);
+    expect(events).toEqual([100]);
+    rt.scroll(-1);
+    rt.scroll(-1);
+    rt.scroll(-1);
+    expect(events).toEqual([100, -100]);
+  });
+
+  it('focus / blur 委托给终端', () => {
+    const { rt, term } = boot();
+    rt.focus();
+    rt.blur();
+    expect(term.focusCalls).toBe(1);
+    expect(term.blurCalls).toBe(1);
+  });
+});
+
+describe('terminal 运行时：鼠标 onBinary 通道', () => {
+  it('onBinary 的每个字符按单字节原样转发（>127 不按 UTF-8 拆成两字节）', () => {
+    const { rt, term, sent } = boot();
+    rt.attach();
+    // ESC [ M 按钮 坐标（原始 X10 编码，坐标字节可以是 0xC8）
+    term.typeBinary('\x1b[M\x20\xc8\x96');
+    const key = sent.filter((f) => f[0] === 0x6b).pop()!;
+    expect(Array.from(key)).toEqual([0x6b, 0x1b, 0x5b, 0x4d, 0x20, 0xc8, 0x96]);
+  });
+
+  it('onBinary 不经过 transformInput（鼠标字节不能被 sticky 修饰污染）', () => {
+    const transformed: string[] = [];
+    const { rt, term, sent } = boot({
+      transformInput: (s) => {
+        transformed.push(s);
+        return 'X';
+      },
+    });
+    rt.attach();
+    term.typeBinary('\x1b[Mabc');
+    expect(transformed).toEqual([]);
+    const key = sent.filter((f) => f[0] === 0x6b).pop()!;
+    expect(dec(key)).toBe('k\x1b[Mabc');
+  });
+
+  it('未连接时 onBinary 也按丢弃计数', () => {
+    const dropped = vi.fn();
+    const { rt, term, sent } = boot({ connected: () => false, onDropped: dropped });
+    rt.attach();
+    const before = sent.length;
+    term.typeBinary('\x1b[Mabc');
+    expect(sent.length).toBe(before);
+    expect(dropped).toHaveBeenCalledWith(1);
   });
 });
