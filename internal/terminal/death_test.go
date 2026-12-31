@@ -3,7 +3,8 @@ package terminal
 // 「会话怎么死的」判定测试（用户 2026-09 裁决的执行基础）：
 //   退出码 0 的尸体 = 正常退出 → 上层自动删行、不留痕迹
 //   退出码非 0 的尸体 = 异常退出 → 保留、显示遗言、只能手动删
-//   名字凭空消失 / server 连不上 = 异常/未知 → 保留、什么都不动
+//   名字凭空消失（手动 kill-session / 删最后一个会话）→ 删行，不留"丢失"标签
+//   tmux 二进制不可达 = 未知 → 报错、什么都不动
 //
 // 全部对真 tmux 跑。判据只能是 list-panes 的尸检结果：实测（dev/deathprobe）
 // 三种死法的 control 事件流完全相同（%sessions-changed → %exit 空参数），
@@ -268,9 +269,11 @@ func TestReconcileArmsAdoptedSession(t *testing.T) {
 
 // ---- 死因清理（Service.List 的尸检规程）----
 //
-// 规则（用户裁决）：status==0 自动删除不留痕迹；status!=0 与凭空消失
-// 都是"异常"，保留现场直到用户手动删除；server 连不上是"未知"，
-// 什么都不动。List 每 3 秒被前端轮询一次，这就是清理的执行点。
+// 规则（用户裁决）：status==0 自动删除不留痕迹；status!=0 是"异常"，
+// 保留现场直到用户手动删除；手动 kill-session（或删掉最后一个会话让
+// tmux server 退出）视同用户主动删除，直接删行不留"丢失"标签；
+// tmux 二进制不可达是"未知"，什么都不动。List 每 3 秒被前端轮询一次，
+// 这就是清理的执行点。
 //
 // 隔离说明：整个测试包共用一个 tmux server（TMUX_TMPDIR 在 TestMain
 // 里指到临时目录），所以这些测试**不许** kill-server —— 会把别的
@@ -357,11 +360,9 @@ func TestListKeepsAbnormalExit(t *testing.T) {
 	}
 }
 
-// 规则 3：会话凭空消失（外部 kill 掉这一个会话）也是异常，
-// 用 ExitVanished(-1) 和真实退出码区分 —— 两者都要人手动清。
-// 前提：别的会话还活着，server 还在 —— 才能把"这个会话没了"
-// 和"tmux 整体问不到"分开（后者见下一条测试）。
-func TestListVanishedCountsAbnormal(t *testing.T) {
+// 规则 3：会话被手动 kill 掉（server 还在，因为别的会话活着）→ 直接删行，
+// 不再标记"丢失"；证人会话不受影响。
+func TestListDropsManuallyKilledSession(t *testing.T) {
 	tmuxReady(t)
 	svc, ctx, meta := newSweepEnv(t, "被杀")
 	witness, err := svc.Create(ctx, SessionInput{Title: "证人"})
@@ -377,20 +378,44 @@ func TestListVanishedCountsAbnormal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var victim *SessionMeta
-	for i := range items {
-		if items[i].ID == meta.ID {
-			victim = &items[i]
+	for _, it := range items {
+		if it.ID == meta.ID {
+			t.Fatalf("手动删除的会话不该继续出现在列表里: %+v", it)
 		}
 	}
-	if victim == nil {
-		t.Fatal("异常消失的行必须保留")
+	if len(items) != 1 || items[0].ID != witness.ID || !items[0].Alive {
+		t.Fatalf("证人在线会话不该受影响: %+v", items)
 	}
-	if victim.Alive {
-		t.Fatal("被外部杀掉的会话不该是活的")
+	if _, err := GetSessionMeta(svc.db, meta.ID); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("被删会话的元数据应清理掉, got %v", err)
 	}
-	if victim.ExitStatus == nil || *victim.ExitStatus != ExitVanished {
-		t.Fatalf("凭空消失应记 ExitVanished(-1), got %v", victim.ExitStatus)
+}
+
+// 旧版本留下的"丢失"记录（alive=0 + ExitVanished）在名称确实不存在时
+// 也要清理，避免升级后刷新页面仍看到僵尸标签。
+func TestListCleansLegacyVanishedRow(t *testing.T) {
+	tmuxReady(t)
+	svc, ctx, meta := newSweepEnv(t, "旧丢失")
+	witness, err := svc.Create(ctx, SessionInput{Title: "证人"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = KillSession(DefaultBin, witness.TmuxName) })
+	if err := KillSession(DefaultBin, meta.TmuxName); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSessionDeath(svc.db, meta.ID, false, ptrOf(ExitVanished)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ID != witness.ID {
+		t.Fatalf("旧的丢失行应被清理: %+v", items)
+	}
+	if _, err := GetSessionMeta(svc.db, meta.ID); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("旧丢失行应被硬删, got %v", err)
 	}
 }
 
@@ -475,10 +500,9 @@ func TestReviveAfterVanished(t *testing.T) {
 
 func ptrOf(v int) *int { return &v }
 
-// 真实世界最常见的"server 没了"：最后一个会话被外部 kill-session，
-// tmux 顺手把 server 也退了。此时库里还记着 alive=1 的行必须改判
-// 消失 —— 不标的话面板永远谎报"会话在线"，点进去才是"没这个会话"。
-func TestMarkAllVanishedOnServerExit(t *testing.T) {
+// 真实世界最常见的"手动删除最后一个会话"：kill-session 后 tmux 顺手把
+// server 也退了。此时库里这些行要清理掉，不再标"丢失"。
+func TestListDropsRowsWhenServerExits(t *testing.T) {
 	tmuxReady(t)
 	svc, ctx, meta := newSweepEnv(t, "最后一个")
 	other, err := svc.Create(ctx, SessionInput{Title: "陪葬"})
@@ -495,16 +519,13 @@ func TestMarkAllVanishedOnServerExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, it := range items {
-		if it.Alive {
-			t.Fatalf("server 没了还报 alive: %+v", it)
-		}
-		if it.ExitStatus == nil || *it.ExitStatus != ExitVanished {
-			t.Fatalf("server 没了应记 ExitVanished, got %+v", it)
-		}
+	if len(items) != 0 {
+		t.Fatalf("server 退出后手动删掉的会话应清理掉, got %+v", items)
 	}
-	if len(items) != 2 {
-		t.Fatalf("行要留着（可复活 + 显示历史），got %+v", items)
+	for _, id := range []int64{meta.ID, other.ID} {
+		if _, err := GetSessionMeta(svc.db, id); !errors.Is(err, ErrSessionNotFound) {
+			t.Fatalf("会话 %d 元数据应被删除, got %v", id, err)
+		}
 	}
 }
 

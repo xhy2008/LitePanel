@@ -24,6 +24,9 @@ import (
 // DefaultHistoryLimit 是 tmux 的 history-limit 默认值（设计 7.2 的中间档）。
 const DefaultHistoryLimit = 20000
 
+// DefaultCwd 是新建终端会话未指定起始目录时的默认目录。
+const DefaultCwd = "/root"
+
 // historyLimitOptions 是允许的档位。做成白名单而不是自由输入：100000 行
 // × 多会话对 12GB 的机器是实打实的内存压力，不能让输入框随手填个 1e9。
 var historyLimitOptions = []int{5000, DefaultHistoryLimit, 100000}
@@ -113,6 +116,10 @@ func (in SessionInput) normalized() (SessionInput, error) {
 	out.Title = strings.TrimSpace(in.Title)
 	if out.Title == "" {
 		return in, ErrTitleRequired
+	}
+	out.Cwd = strings.TrimSpace(in.Cwd)
+	if out.Cwd == "" {
+		out.Cwd = DefaultCwd
 	}
 	if in.HistoryLimit == 0 {
 		out.HistoryLimit = DefaultHistoryLimitOf()

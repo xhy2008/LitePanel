@@ -115,9 +115,10 @@ function toggleOverlay() {
 
 // 抽屉
 const formOpen = ref(false);
+const DEFAULT_CWD = '/root';
 const form = ref<{ title: string; cwd: string; history: number | null }>({
   title: '',
-  cwd: '',
+  cwd: DEFAULT_CWD,
   // null = 跟随面板默认（走设置页的 term_history_limit）。这里**故意**不硬编码
   // 一个数字：只要表单总显式发送 history_limit，设置页上那个默认值就永远
   // 读不到，成了只存不读的摆设。
@@ -343,7 +344,7 @@ async function createSession() {
       history_limit: form.value.history ?? undefined,
     });
     formOpen.value = false;
-    form.value = { title: '', cwd: '', history: null };
+    form.value = { title: '', cwd: DEFAULT_CWD, history: null };
     await syncActive();
   } catch {
     /* 文案在 store.error 里，抽屉保持打开让用户改 */
@@ -554,7 +555,7 @@ onUnmounted(() => {
         >名称<input v-model="form.title" :placeholder="suggestion" /></label
       >
       <label class="fld"
-        >起始目录<input v-model="form.cwd" placeholder="留空使用默认目录"
+        >起始目录<input v-model="form.cwd" :placeholder="`留空使用 ${DEFAULT_CWD}`"
       /></label>
       <label class="fld"
         >历史行数

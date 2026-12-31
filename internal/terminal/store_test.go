@@ -43,6 +43,20 @@ func TestSessionStoreCreateAndList(t *testing.T) {
 	}
 }
 
+// 默认起始目录是 /root：新建时省略 cwd（或只给空白）都落到这里。
+func TestSessionStoreDefaultsCwdToRoot(t *testing.T) {
+	db := openTestDB(t)
+	for i, cwd := range []string{"", "   "} {
+		got, err := CreateSessionMeta(db, SessionInput{Title: "默认目录", Cwd: cwd})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Cwd != "/root" {
+			t.Fatalf("第%d个：默认 Cwd 应为 /root, got %q", i+1, got.Cwd)
+		}
+	}
+}
+
 // history_limit 缺省取 20000（设计 7.2：三档 5000/20000/100000，默认中间档）。
 // 传 0 表示"用默认"，不是"存 0"—— 存 0 会让 tmux 的历史长度变成 0。
 func TestSessionStoreDefaultHistoryLimit(t *testing.T) {

@@ -78,9 +78,9 @@ func TestServiceCreateMakesRealTmuxSession(t *testing.T) {
 	}
 }
 
-// tmux 侧会话消失（用户在 tmux 里 exit）后，List 必须把 alive 刷成 false。
-// 这是"面板说的与真实一致"的核心一条：库里那格 alive 只是缓存。
-func TestServiceListReflectsTmuxReality(t *testing.T) {
+// tmux 侧会话被手动删除（kill-session / 最后一个会话把 server 也带走）后，
+// List 必须把库里那行一并清掉，刷新浏览器不再显示成"丢失"。
+func TestServiceListDropsDeletedTmuxSession(t *testing.T) {
 	svc, ctx := newServiceEnv(t)
 	meta := svcID(t, svc, "会被我杀掉")
 
@@ -95,18 +95,12 @@ func TestServiceListReflectsTmuxReality(t *testing.T) {
 	if err := KillSession(DefaultBin, meta.TmuxName); err != nil {
 		t.Fatal(err)
 	}
-	waitForSvc(t, "alive 变 false", func() bool {
+	waitForSvc(t, "会话行被清理", func() bool {
 		items, err := svc.List(ctx)
-		if err != nil {
-			return false
-		}
-		return len(items) == 1 && !items[0].Alive
+		return err == nil && len(items) == 0
 	})
-
-	// 行还在：会话"已退出"是一个可解释的状态，不是被面板吞掉了
-	items, _ = svc.List(ctx)
-	if len(items) != 1 || items[0].Title != "会被我杀掉" {
-		t.Fatalf("已退出的会话行应保留: %+v", items)
+	if _, err := GetSessionMeta(svc.db, meta.ID); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("手动删除的会话元数据应被清理, got %v", err)
 	}
 }
 

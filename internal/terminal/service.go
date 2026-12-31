@@ -97,20 +97,21 @@ func (s *Service) List(ctx context.Context) ([]SessionMeta, error) {
 	}
 	statuses, err := s.tmuxStatus(ctx)
 	if errors.Is(err, ErrNoServer) {
-		// 「没有 server」不是"未知"，而是确凿的死：tmux 会话只存在于
-		// server 内存里，不落盘 —— server 没了，名下会话必然全没。
-		// （remain-on-exit 保证正常退出**不会**让 server 提前死：尸体
-		// 吊着 server，直到 sweep 清掉最后一具 —— 实测。）
-		//
-		// 唯一心虚的情形是 socket 目录指错（TMUX_TMPDIR 配错）：会话
-		// 其实活在另一个 socket 上。它与真没 server **不可区分**，所以
-		// 选可恢复的那头：标"异常消失"（行与历史都留着），名字再出现
-		// 时复活（sweepRow 规则 0）。反过来"什么都不动"才是不可恢复
-		// 的谎报：面板永远显示一排点不开的 alive。
-		if err := markAllVanished(s.db, &all); err != nil {
-			return nil, err
+		// tmux server 已经退出（手动 kill 掉最后一个会话时 tmux 会顺手退出）：
+		// 这些会话在现实中已不存在。删掉它们的元数据行，不再留下"丢失"标签；
+		// 已记录的非零退出码异常行仍然保留（死因有据可查）。
+		kept := make([]SessionMeta, 0, len(all))
+		for i := range all {
+			m := all[i]
+			if !m.Alive && m.ExitStatus != nil && *m.ExitStatus > 0 {
+				kept = append(kept, m)
+				continue
+			}
+			if err := DeleteSessionMeta(s.db, m.ID); err != nil && !errors.Is(err, ErrSessionNotFound) {
+				return nil, err
+			}
 		}
-		return all, nil
+		return kept, nil
 	}
 	if err != nil {
 		// tmux 二进制都没有、或说了我们听不懂的话：这才是真"未知"，
@@ -125,7 +126,7 @@ func (s *Service) List(ctx context.Context) ([]SessionMeta, error) {
 			return nil, err
 		}
 		if deleted {
-			continue // 规则 1：正常退出的行不进列表（库里也已删）
+			continue // 正常退出/被手动删掉的行不进列表（库里也已删）
 		}
 		items = append(items, all[i])
 	}
@@ -150,25 +151,27 @@ func (s *Service) sweepRow(m *SessionMeta, st PaneStatus, seen bool) (bool, erro
 		return false, nil
 	}
 	// 规则 1：正常退出的尸体 —— 杀尸体、删行，不留任何痕迹。
-	// 先 kill 再删行：半途失败（行还在、尸体没了）下一轮按"凭空消失"
-	// 记 -1 保留 —— 多一个要手动关的标签，方向正确。
+	// 先 kill 再删行：半途失败（行还在、尸体没了）下一轮当作外部删除清理。
 	if seen && st.Dead && st.ExitStatus == 0 {
 		if err := s.deleteExact(m.ID); err != nil {
 			return false, err
 		}
 		return true, nil
 	}
-	if !m.Alive {
-		return false, nil // 死因已记过：不再观测、也不重写
-	}
 	if !seen {
-		// 规则 3：名字凭空消失（外部 kill-session 等）—— 异常，记 -1。
-		v := ExitVanished
-		if err := SetSessionDeath(s.db, m.ID, false, &v); err != nil {
+		// 规则 3：tmux 里已经没有这个名字 —— 用户在 tmux 里手动 kill-session、
+		// 或在面板外删掉了最后一个会话。手动删除不该在刷新后变成"丢失"标签：
+		// 直接删行。仅保留已经落库的非零退出码异常记录（死因还有意义）。
+		if !m.Alive && m.ExitStatus != nil && *m.ExitStatus > 0 {
+			return false, nil
+		}
+		if err := DeleteSessionMeta(s.db, m.ID); err != nil && !errors.Is(err, ErrSessionNotFound) {
 			return false, err
 		}
-		m.Alive, m.ExitStatus = false, &v
-		return false, nil
+		return true, nil
+	}
+	if !m.Alive {
+		return false, nil // 死因已记过：不再观测、也不重写
 	}
 	if st.Dead {
 		// 规则 2：异常退出。死因在**第一次闻到尸体时**就落库：尸体
@@ -182,23 +185,6 @@ func (s *Service) sweepRow(m *SessionMeta, st PaneStatus, seen bool) (bool, erro
 		return false, nil
 	}
 	return false, nil // 活着且本来就是活的：不动
-}
-
-// markAllVanished 把库里所有还记着 alive 的行改判"凭空消失"。
-// 幂等：只动 alive=1 的行，server 持续不可达期间的反复轮询不反复写库。
-func markAllVanished(db *store.DB, all *[]SessionMeta) error {
-	for i := range *all {
-		m := &(*all)[i]
-		if !m.Alive {
-			continue
-		}
-		v := ExitVanished
-		if err := SetSessionDeath(db, m.ID, false, &v); err != nil {
-			return err
-		}
-		m.Alive, m.ExitStatus = false, &v
-	}
-	return nil
 }
 
 // tmuxStatus 拿尸检结果。区分三种世界：server 在（map 可能为空）、
