@@ -19,6 +19,7 @@ import {
   needsHlsVideo,
   readText,
   writeText,
+  extractArchive,
 } from '../api/files';
 import { setApi, resetApi } from '../api/inject';
 import type { FsEntry } from '../api/files';
@@ -295,5 +296,17 @@ describe('rawUrl / 文本 API', () => {
     const saved = await writeText('/data/a b.txt', 'new');
     expect(put).toHaveBeenCalledWith('/api/fs/text', { path: '/data/a b.txt', content: 'new' });
     expect(saved.size).toBe(3);
+  });
+});
+
+
+describe('压缩包接口', () => {
+  it('extractArchive 提交 path 与 dst 并返回统计', async () => {
+    const post = vi.fn(async () => ({ files: 3, bytes: 12 }));
+    resetApi();
+    setApi({ get: vi.fn(), post } as never, vi.fn() as never);
+    const r = await extractArchive('/data/a.zip', '/data/out');
+    expect(post).toHaveBeenCalledWith('/api/fs/extract', { path: '/data/a.zip', dst: '/data/out' });
+    expect(r).toEqual({ files: 3, bytes: 12 });
   });
 });

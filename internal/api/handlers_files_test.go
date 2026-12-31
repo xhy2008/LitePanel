@@ -575,6 +575,9 @@ func (s stubFiles) HLSSegment(context.Context, string, int) (filemgr.Opened, err
 	return filemgr.Opened{}, s.err
 }
 func (s stubFiles) Zip(context.Context, []string, io.Writer) error { return s.err }
+func (s stubFiles) Extract(context.Context, string, string) (filemgr.ExtractResult, error) {
+	return filemgr.ExtractResult{}, s.err
+}
 func (s stubFiles) ReadText(context.Context, string) (filemgr.TextFile, error) {
 	return filemgr.TextFile{}, s.err
 }

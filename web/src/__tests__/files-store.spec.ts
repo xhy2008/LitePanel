@@ -192,6 +192,20 @@ describe('files store：目录加载', () => {
   });
 });
 
+describe('files store：压缩包虚拟目录标记', () => {
+  it('open 根据响应 archive 字段设置并清除，失败时不串味', async () => {
+    setApi(fakeApi((url) => {
+      if (url.includes('demo.zip')) return page({ path: '/data/demo.zip', archive: true });
+      return page();
+    }) as never);
+    const s = useFilesStore();
+    await s.open('/data/demo.zip');
+    expect(s.archive).toBe(true);
+    await s.open('/data');
+    expect(s.archive).toBe(false);
+  });
+});
+
 describe('files store：选择与剪贴板', () => {
   it('selectedPaths 用当前目录拼绝对路径', async () => {
     setApi(fakeApi() as never);

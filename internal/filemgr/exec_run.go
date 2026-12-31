@@ -86,6 +86,9 @@ func (s *Service) copyInto(ctx context.Context, srcs []string, dstDir string, re
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	if handled, done, err := s.copyIntoArchive(ctx, srcs, dstDir, report); handled {
+		return done, err
+	}
 	dstDirReal, err := s.resolveDstDir(dstDir)
 	if err != nil {
 		return 0, err

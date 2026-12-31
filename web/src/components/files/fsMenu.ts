@@ -13,7 +13,7 @@ import { previewVerb, type PreviewKind } from '../../api/files';
 
 export interface MenuContext {
   /** 目标条目；null 表示点在空白处（= 目录空白右键）。 */
-  entry: { name: string; is_dir: boolean } | null;
+  entry: { name: string; is_dir: boolean; is_archive?: boolean } | null;
   /** 当前选中项数量（含被右键的那一项 —— 右键已选中项时不缩小选择）。 */
   selectedCount: number;
   /** 剪贴板里有东西（决定"粘贴"是否可用）。 */
@@ -63,8 +63,12 @@ export function menuItemsFor(c: MenuContext): MenuItem[] {
     return items;
   }
 
-  if (c.entry.is_dir) {
-    items.push({ key: 'open', label: '打开', icon: 'folder' });
+  if (c.entry.is_dir || c.entry.is_archive) {
+    items.push({ key: 'open', label: '打开', icon: c.entry.is_archive ? 'zip' : 'folder' });
+  }
+  // 压缩包文件：右键可以直接解压到指定目录（默认当前目录）。
+  if (!c.entry.is_dir && c.entry.is_archive && !c.multi) {
+    items.push({ key: 'extract', label: '解压缩', icon: 'unzip' });
   }
   // 单文件且能在线查看：把"查看"放最前面（PC 双击与手机长按都走这里）。
   // 文本的"查看"就是可编辑的，所以文案直接写清"查看/编辑"。

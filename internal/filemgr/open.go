@@ -55,6 +55,11 @@ func (s *Service) Open(ctx context.Context, p string) (Opened, error) {
 	if err := ctx.Err(); err != nil {
 		return Opened{}, err
 	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return Opened{}, aerr
+	} else if ok && vp.inner != "" {
+		return s.openArchiveEntry(ctx, vp)
+	}
 	full, err := AbsClean(p)
 	if err != nil {
 		return Opened{}, err

@@ -60,6 +60,17 @@ func (s *Service) Thumb(ctx context.Context, p string) (Thumbnail, error) {
 	if err := ctx.Err(); err != nil {
 		return Thumbnail{}, err
 	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return Thumbnail{}, aerr
+	} else if ok && vp.inner != "" {
+		op, oerr := s.openArchiveEntry(ctx, vp)
+		if oerr != nil {
+			return Thumbnail{}, oerr
+		}
+		cached := op.Path
+		_ = op.File.Close()
+		return s.Thumb(ctx, cached)
+	}
 	full, err := AbsClean(p)
 	if err != nil {
 		return Thumbnail{}, err

@@ -152,7 +152,7 @@ function discard() {
   margin-bottom: 14px;
   position: sticky;
   top: 0;
-  background: var(--bg, #101014);
+  background: var(--bg);
   padding: 8px 0;
   z-index: 2;
 }
@@ -160,13 +160,13 @@ function discard() {
   font-size: 13px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #1e1e26;
-  color: #b9b9c7;
+  background: var(--card-2);
+  color: var(--text-dim);
   text-decoration: none;
 }
 .st-group {
-  background: #16161d;
-  border: 1px solid #23232d;
+  background: var(--card);
+  border: 1px solid var(--border-soft);
   border-radius: 10px;
   padding: 12px 14px;
   margin-bottom: 14px;
@@ -175,14 +175,14 @@ function discard() {
 .st-group h2 {
   font-size: 14px;
   margin: 0 0 10px;
-  color: #e6e6f0;
+  color: var(--text);
 }
 .st-group.danger {
-  border-color: #5a2430;
+  border-color: rgba(255, 77, 79, 0.45);
 }
 .st-item {
   padding: 10px 0;
-  border-top: 1px solid #22222c;
+  border-top: 1px solid var(--border-soft);
 }
 .st-item:first-of-type {
   border-top: none;
@@ -192,7 +192,7 @@ function discard() {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #d6d6e2;
+  color: var(--text);
   margin-bottom: 6px;
 }
 .st-ctl {
@@ -204,12 +204,15 @@ function discard() {
 .st-ctl select {
   flex: 1;
   min-width: 0;
-  background: #101016;
-  border: 1px solid #2a2a36;
-  color: #e6e6f0;
-  border-radius: 7px;
+  background-color: var(--card-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius-sm);
   padding: 7px 9px;
   font-size: 13px;
+}
+.st-ctl select {
+  padding-right: 28px;
 }
 .st-num {
   display: flex;
@@ -219,42 +222,42 @@ function discard() {
 }
 .st-unit {
   font-size: 12px;
-  color: #8a8a9a;
+  color: var(--text-mute);
 }
 .st-badge {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #2d2410;
-  color: #d9a441;
+  background: rgba(245, 166, 35, 0.12);
+  color: var(--warn);
 }
 .st-badge.ov {
-  background: #12261b;
-  color: #4fbf7f;
+  background: rgba(46, 204, 113, 0.12);
+  color: var(--ok);
 }
 .st-badge.dy {
-  background: #1b2340;
-  color: #7aa2ff;
+  background: rgba(59, 167, 255, 0.12);
+  color: var(--info);
 }
 .st-bad {
-  color: #ff7a7a;
+  color: var(--err);
   font-size: 12px;
   margin: 6px 0 0;
 }
 .st-hint {
-  color: #8a8a9a;
+  color: var(--text-mute);
   font-size: 12px;
   margin: 6px 0 0;
 }
 .st-err {
-  color: #ff7a7a;
+  color: var(--err);
   font-size: 13px;
   margin: 8px 0;
 }
 .st-notice {
-  background: #12261b;
-  color: #7fe0a6;
-  border: 1px solid #1f4b33;
+  background: rgba(46, 204, 113, 0.1);
+  color: var(--ok);
+  border: 1px solid rgba(46, 204, 113, 0.3);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 13px;
@@ -267,32 +270,32 @@ function discard() {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  background: #14141b;
-  border: 1px solid #2a2a36;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 12px;
   margin-top: 14px;
   font-size: 13px;
-  color: #c8c8d6;
+  color: var(--text-dim);
 }
 .st-btn {
-  background: #22222c;
-  color: #d6d6e2;
-  border: 1px solid #2f2f3b;
+  background: var(--card-2);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 7px;
   padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
 }
 .st-btn.primary {
-  background: #2b5bd7;
-  border-color: #2b5bd7;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 .st-btn.danger {
-  background: #7a2430;
-  border-color: #7a2430;
-  color: #fff;
+  background: rgba(255, 77, 79, 0.14);
+  border-color: rgba(255, 77, 79, 0.4);
+  color: var(--err);
 }
 .st-btn:disabled {
   opacity: 0.55;
@@ -301,7 +304,7 @@ function discard() {
 .st-revert {
   background: none;
   border: none;
-  color: #7aa2ff;
+  color: var(--accent);
   font-size: 12px;
   cursor: pointer;
 }

@@ -16,6 +16,8 @@ export interface FsEntry {
   mtime: number;
   mime: string;
   mode: string;
+  /** 后端识别为可进入浏览的压缩包（ZIP）；点击行会像目录一样进入。 */
+  is_archive?: boolean;
 }
 
 export interface ListPage {
@@ -27,6 +29,8 @@ export interface ListPage {
   dirs?: number;
   files?: number;
   entries: FsEntry[];
+  /** 当前列表位于压缩包内部（虚拟目录）。 */
+  archive?: boolean;
 }
 
 export interface FsRoot {
@@ -279,6 +283,17 @@ export function previewVerb(kind: PreviewKind): string {
  * 一个都不能少：少一个就是"静默少打包了一个文件"，而下载下来的 zip
  * 里看不出少了东西。
  */
+export interface ExtractResult {
+  files: number;
+  bytes: number;
+}
+
+/** 把整个压缩包解压到 dst（必须已存在的绝对目录）。 */
+export async function extractArchive(path: string, dst: string): Promise<ExtractResult> {
+  const { api } = getApi();
+  return api.post<ExtractResult>('/api/fs/extract', { path, dst });
+}
+
 export function zipUrl(paths: string[]): string {
   const q = new URLSearchParams();
   for (const p of paths) q.append('path', p);

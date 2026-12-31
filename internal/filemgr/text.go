@@ -79,6 +79,11 @@ func (s *Service) ReadText(ctx context.Context, p string) (TextFile, error) {
 	if err := ctx.Err(); err != nil {
 		return TextFile{}, err
 	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return TextFile{}, aerr
+	} else if ok && vp.inner != "" {
+		return s.readTextArchive(ctx, vp)
+	}
 	full, err := AbsClean(p)
 	if err != nil {
 		return TextFile{}, err
@@ -139,6 +144,11 @@ func (s *Service) ReadText(ctx context.Context, p string) (TextFile, error) {
 func (s *Service) WriteText(ctx context.Context, p, content string) (TextFile, error) {
 	if err := ctx.Err(); err != nil {
 		return TextFile{}, err
+	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return TextFile{}, aerr
+	} else if ok && vp.inner != "" {
+		return s.writeTextArchive(ctx, vp, content)
 	}
 	data := []byte(content)
 	if len(data) > MaxTextBytes {

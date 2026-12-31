@@ -1,5 +1,6 @@
 /* 设计令牌：取值以 UI原型-电脑版-v3.html / UI原型-手机版-v2.html 的 :root 为准。 */
 :root {
+  color-scheme: dark;
   --accent: #ff6600;
   --accent-2: #ff8534;
 
@@ -37,6 +38,7 @@
 }
 
 [data-theme='light'] {
+  color-scheme: light;
   --bg: #f5f6f8;
   --bg-elev: #ffffff;
   --card: #ffffff;

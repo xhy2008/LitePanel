@@ -96,14 +96,14 @@ defineExpose({ append });
   color: var(--text-dim);
 }
 .logbox {
-  background: #0a0d11;
+  background: var(--bg);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 10.5px;
   line-height: 1.6;
-  color: #c9d4e0;
+  color: var(--text-dim);
   height: 300px;
   overflow-y: auto;
   white-space: pre-wrap;

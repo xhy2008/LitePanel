@@ -37,6 +37,7 @@ type Files interface {
 	Thumb(ctx context.Context, path string) (filemgr.Thumbnail, error)
 	DirSize(ctx context.Context, path string) (int64, error)
 	Zip(ctx context.Context, paths []string, w io.Writer) error
+	Extract(ctx context.Context, archivePath, dstDir string) (filemgr.ExtractResult, error)
 
 	// 上传四件套（设计 8.2）。BeginUpload 建立或恢复会话；PutChunk 收块
 	// （参数在头里，见 handlers_upload.go）；UploadStatus 供断点续传查询；
@@ -262,6 +263,9 @@ func writeFSError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "not_regular", err.Error())
 	case errors.Is(err, filemgr.ErrBadSegment):
 		writeError(w, http.StatusBadRequest, "bad_segment", err.Error())
+	case errors.Is(err, filemgr.ErrBadArchive):
+		writeErrorDetail(w, http.StatusUnprocessableEntity, "bad_archive",
+			"压缩包无法读取", err.Error())
 	case errors.Is(err, filemgr.ErrTrashUnwritable):
 		// 422 而不是 500：500 的意思是"面板坏了"，而这里坏的是环境
 		// （盘根只读 / 没权限），面板的行为完全正确 —— 它拒绝了一次会

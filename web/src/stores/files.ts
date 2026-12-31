@@ -33,6 +33,8 @@ interface State {
   error: string;
   errorCode: string;
   roots: FsRoot[];
+  /** 当前目录是否为压缩包内部虚拟目录。 */
+  archive: boolean;
   selected: string[];
   clip: Clipboard | null;
   // 某个盘的回收站建不起来（只读盘 / 根目录不可写）。后端给的是状态码
@@ -58,6 +60,7 @@ export const useFilesStore = defineStore('files', {
     error: '',
     errorCode: '',
     roots: [],
+    archive: false,
     selected: [],
     clip: null,
     trashUnwritable: false,
@@ -125,6 +128,7 @@ export const useFilesStore = defineStore('files', {
         this.entries = Array.isArray(p?.entries) ? p.entries : [];
         this.page = p.page;
         this.total = p.total;
+        this.archive = !!p?.archive;
         if (typeof p?.dirs === 'number' && typeof p?.files === 'number') {
           this.dirs = p.dirs;
           this.files = p.files;
@@ -161,6 +165,7 @@ export const useFilesStore = defineStore('files', {
         this.entries = [...this.entries, ...(p.entries ?? [])];
         this.page = p.page;
         this.total = p.total;
+        this.archive = !!p.archive;
         if (typeof p.dirs === 'number' && typeof p.files === 'number') {
           this.dirs = p.dirs;
           this.files = p.files;

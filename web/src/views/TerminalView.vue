@@ -809,6 +809,10 @@ onUnmounted(() => {
   color: var(--text-dim);
   margin-bottom: 10px;
 }
+.fld input,
+.fld select {
+  width: 100%;
+}
 .err {
   color: var(--err);
   font-size: 12.5px;

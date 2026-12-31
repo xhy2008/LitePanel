@@ -140,6 +140,7 @@ func NewRouter(static fs.FS, deps Deps) chi.Router {
 			a.Get("/fs/text", handleFSTextRead(deps.Files))
 			a.Put("/fs/text", handleFSTextWrite(deps.Files))
 			a.Get("/fs/zip", handleFSZip(deps.Files))
+			a.Post("/fs/extract", handleFSExtract(deps.Files))
 			a.Post("/fs/mkdir", handleFSMkdir(deps.Files))
 			a.Post("/fs/rename", handleFSRename(deps.Files))
 			// 回收站。/fs/trash/empty 与 /fs/trash/{id}/restore 段数不同

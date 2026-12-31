@@ -739,6 +739,48 @@ func (s *Service) deleteMany(ctx context.Context, paths []string, permanent bool
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	// 压缩包内虚拟路径与真实文件系统路径走不同删除：压缩包内直接重写
+	// ZIP 移除条目（没有回收站），真实路径继续走下面的回收站/永久删除。
+	byArchive := make(map[string][]zipArchivePath)
+	realPaths := make([]string, 0, len(paths))
+	for _, p := range paths {
+		vp, ok, aerr := s.archivePathOf(p)
+		if aerr != nil {
+			return 0, aerr
+		}
+		if ok && vp.inner != "" {
+			byArchive[vp.archive] = append(byArchive[vp.archive], vp)
+		} else {
+			realPaths = append(realPaths, p)
+		}
+	}
+	if len(byArchive) > 0 {
+		n := 0
+		// 先校验并删除压缩包内条目；每个压缩包只重写一次。
+		archives := make([]string, 0, len(byArchive))
+		for a := range byArchive {
+			archives = append(archives, a)
+		}
+		sort.Strings(archives)
+		for _, a := range archives {
+			got, derr := s.deleteArchivePaths(ctx, a, byArchive[a])
+			if derr != nil {
+				return n, derr
+			}
+			n += got
+			if err := report(0, n); err != nil {
+				return n, err
+			}
+		}
+		if len(realPaths) > 0 {
+			base := n
+			got, rerr := s.deleteMany(ctx, realPaths, permanent, func(b int64, e int) error {
+				return report(b, base+e)
+			})
+			return n + got, rerr
+		}
+		return n, nil
+	}
 	// 第一遍：把每条解析成确定路径并确认可删除（存在 + 不是回收站自身）。
 	//
 	// 其中"源不见了"这一条有个例外，只为**重跑被中断的任务**而存在：上次
@@ -881,6 +923,10 @@ func (s *Service) PreflightTrash(ctx context.Context, paths []string, permanent 
 	for _, p := range paths {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		// 压缩包内路径不走磁盘回收站，删除时直接重写 ZIP。
+		if vp, ok, _ := s.archivePathOf(p); ok && vp.inner != "" {
+			continue
 		}
 		mount, err := s.fsRoot(p)
 		if err != nil {

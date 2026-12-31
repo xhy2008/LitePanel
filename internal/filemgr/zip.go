@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"litepanel/internal/logx"
 )
@@ -41,6 +42,14 @@ func (s *Service) Zip(ctx context.Context, paths []string, w io.Writer) error {
 	for _, p := range paths {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+			return aerr
+		} else if ok && vp.inner != "" {
+			if err := s.walkAddArchive(ctx, zw, vp, path.Base(vp.inner), used); err != nil {
+				return err
+			}
+			continue
 		}
 		full, err := AbsClean(p)
 		if err != nil {
@@ -219,4 +228,105 @@ func uniqueName(used map[string]bool, name string) string {
 			return cand
 		}
 	}
+}
+
+// walkAddArchive 把压缩包内的一个文件或目录树写进下载用的 ZIP。
+func (s *Service) walkAddArchive(ctx context.Context, zw *zip.Writer, vp zipArchivePath, name string, used map[string]bool) error {
+	zrc, err := openZipFile(vp.archive)
+	if err != nil {
+		return err
+	}
+	defer zrc.Close()
+	prefix := strings.Trim(vp.inner, "/")
+	matches := make([]*zip.File, 0)
+	foundExactFile := false
+	for _, f := range zrc.File {
+		n, isDir, ok := normalizeZipName(f.Name)
+		if !ok {
+			continue
+		}
+		if n == prefix && !isDir {
+			foundExactFile = true
+			matches = append(matches, f)
+			continue
+		}
+		if strings.HasPrefix(n, prefix+"/") {
+			matches = append(matches, f)
+		}
+	}
+	if !foundExactFile && len(matches) == 0 {
+		// 可能是显式空目录。
+		for _, f := range zrc.File {
+			n, isDir, ok := normalizeZipName(f.Name)
+			if ok && n == prefix && isDir {
+				matches = append(matches, f)
+				break
+			}
+		}
+	}
+	if len(matches) == 0 {
+		return fmt.Errorf("%w: %s", fs.ErrNotExist, vp.display())
+	}
+	if foundExactFile {
+		f := matches[0]
+		return addArchiveFileToZip(ctx, zw, used, name, f)
+	}
+	// 目录：先写顶层目录条目，再按包内相对路径写入子树。
+	hdr := zip.FileHeader{Name: uniqueName(used, name+"/"), Method: zip.Store, Modified: time.Now()}
+	hdr.SetMode(fs.ModeDir | 0o755)
+	if _, err := zw.CreateHeader(&hdr); err != nil {
+		return err
+	}
+	for _, f := range matches {
+		n, isDir, ok := normalizeZipName(f.Name)
+		if !ok || n == prefix {
+			continue
+		}
+		rel := strings.TrimPrefix(n, prefix+"/")
+		if rel == "" || rel == n {
+			continue
+		}
+		outName := name + "/" + rel
+		if isDir || f.FileInfo().IsDir() {
+			dh := zip.FileHeader{Name: uniqueName(used, outName+"/"), Method: zip.Store, Modified: zipEntryMTime(f, time.Now())}
+			dh.SetMode(fs.ModeDir | 0o755)
+			if _, err := zw.CreateHeader(&dh); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := addArchiveFileToZip(ctx, zw, used, outName, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addArchiveFileToZip(ctx context.Context, zw *zip.Writer, used map[string]bool, name string, f *zip.File) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	hdr := zip.FileHeader{
+		Name:               uniqueName(used, name),
+		Method:             zip.Deflate,
+		Modified:           f.Modified,
+		UncompressedSize64: f.UncompressedSize64,
+	}
+	if m := f.Mode(); m != 0 {
+		hdr.SetMode(m)
+	}
+	w, err := zw.CreateHeader(&hdr)
+	if err != nil {
+		return err
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return fmt.Errorf("%w: 打开条目 %q 失败: %v", ErrBadArchive, f.Name, err)
+	}
+	_, cerr := io.Copy(w, rc)
+	rc.Close()
+	if cerr != nil {
+		return fmt.Errorf("写入 %s 失败: %w", name, cerr)
+	}
+	return nil
 }

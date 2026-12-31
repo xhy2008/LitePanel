@@ -26,6 +26,11 @@ func (s *Service) DirSize(ctx context.Context, p string) (int64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return 0, aerr
+	} else if ok && vp.inner != "" {
+		return s.dirSizeArchive(ctx, vp)
+	}
 	full, err := AbsClean(p)
 	if err != nil {
 		return 0, err

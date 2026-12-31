@@ -17,7 +17,7 @@ import { useUploadsStore } from '../../stores/uploads';
 // · 进出计数（depth）而不是靠 dragleave 关高亮：拖过子元素时浏览器会
 //   成对触发一堆 dragenter/dragleave，靠 dragleave 收工的话高亮会疯狂
 //   闪烁。
-const props = defineProps<{ dir: string }>();
+const props = defineProps<{ dir: string; disabled?: boolean }>();
 
 const uploads = useUploadsStore();
 const depth = ref(0);
@@ -39,13 +39,14 @@ function onDrop(e: DragEvent) {
   e.preventDefault();
   depth.value = 0;
   over.value = false;
+  if (props.disabled) return;
   const files = e.dataTransfer?.files;
   if (!files || files.length === 0) return;
   uploads.enqueue(Array.from(files).map(toTask));
 }
 
 function onEnter(e: DragEvent) {
-  if (!hasFiles(e)) return; // 拖的是选中的文字/链接：不该假装能上传
+  if (props.disabled || !hasFiles(e)) return; // 拖的是选中的文字/链接：不该假装能上传
   e.preventDefault();
   depth.value++;
   over.value = true;

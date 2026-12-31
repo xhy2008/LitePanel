@@ -39,6 +39,18 @@ describe('menuItemsFor', () => {
     expect(keys(it)).not.toContain('download');
   });
 
+  it('压缩包文件：有打开与解压缩，多选时不出现解压缩', () => {
+    const arc = { name: 'a.zip', is_dir: false, is_archive: true };
+    const it = menuItemsFor(ctx({ entry: arc }));
+    expect(keys(it)).toContain('open');
+    const ex = find(it, 'extract');
+    expect(ex?.label).toBe('解压缩');
+    expect(ex?.icon).toBe('unzip');
+    expect(keys(menuItemsFor(ctx({ entry: arc, multi: true, selectedCount: 2 })))).not.toContain('extract');
+    // 普通文件不能出现解压缩。
+    expect(keys(menuItemsFor(ctx({ entry: file })))).not.toContain('extract');
+  });
+
   it('可预览的单文件有"查看"且排在最前（文本标成查看/编辑）', () => {
     const txt = menuItemsFor(ctx({ entry: file, preview: 'text' }));
     expect(keys(txt)[0]).toBe('view');
@@ -124,6 +136,7 @@ describe('menuItemsFor', () => {
     for (const c of [
       ctx({ entry: file, hasClip: true, preview: 'text' }),
       ctx({ entry: dir, multi: true, selectedCount: 2 }),
+      ctx({ entry: { name: 'a.zip', is_dir: false, is_archive: true } }),
       ctx({ entry: null, selectedCount: 0 }),
     ]) {
       for (const m of menuItemsFor(c)) if (m.icon) seen.add(m.icon);

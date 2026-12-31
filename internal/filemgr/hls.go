@@ -72,7 +72,7 @@ func (s *Service) HLSPlaylist(ctx context.Context, p string) (HLSManifest, error
 	target := int(math.Ceil(hlsSegmentSeconds))
 	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:%d\n", target)
 	b.WriteString("#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n")
-	q := url.QueryEscape(op.Path)
+	q := url.QueryEscape(p)
 	for i := 0; i < count; i++ {
 		start := float64(i) * hlsSegmentSeconds
 		d := math.Min(hlsSegmentSeconds, duration-start)

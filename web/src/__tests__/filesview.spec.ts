@@ -701,3 +701,68 @@ describe('FilesView 上传', () => {
     expect(t).toContain('换个名字');
   });
 });
+
+
+describe('FilesView 压缩包浏览与解压', () => {
+  it('压缩包条目点击进入虚拟目录而不是当普通文件查看', async () => {
+    const arc = entry('demo.zip', { mime: 'application/zip', is_archive: true });
+    const { w } = await mk(page({ entries: [arc], total: 1 }));
+    get.mockClear();
+    await w.findAllComponents(FileRow)[0].find('.row').trigger('click');
+    await flushPromises();
+    const call = String(get.mock.calls.at(-1)![0]);
+    expect(call).toContain('/api/fs/list?');
+    expect(call).toContain('path=%2Fdata%2Fdemo.zip');
+  });
+
+  it('在压缩包内部时列表保留 archive 标记，面包屑/目录可继续进入', async () => {
+    const arcPage: ListPage = {
+      path: '/data/demo.zip', page: 1, size: 500, total: 2, dirs: 1, files: 1, archive: true,
+      entries: [entry('docs', { is_dir: true, mime: 'inode/directory' }), entry('readme.txt')],
+    };
+    const { w } = await mk(arcPage);
+    const store = useFilesStore();
+    expect(store.archive).toBe(true);
+    get.mockClear();
+    await w.findAllComponents(FileRow)[0].find('.row').trigger('click');
+    await flushPromises();
+    expect(String(get.mock.calls.at(-1)![0])).toContain('path=%2Fdata%2Fdemo.zip%2Fdocs');
+  });
+
+  it('压缩包右键菜单提供解压缩，对话框默认当前目录并可提交 /api/fs/extract', async () => {
+    const arc = entry('demo.zip', { mime: 'application/zip', is_archive: true });
+    const { w } = await mk(page({ entries: [arc], total: 1 }));
+    post.mockResolvedValue({ files: 2, bytes: 20 });
+    const row = w.findAllComponents(FileRow)[0];
+    const ev: any = new Event('contextmenu', { bubbles: true, cancelable: true });
+    ev.clientX = 20;
+    ev.clientY = 20;
+    row.find('.row').element.dispatchEvent(ev);
+    await flushPromises();
+    const item = w.findAll('.menu .mi').find((i) => i.text().includes('解压缩'));
+    expect(item).toBeTruthy();
+    await item!.trigger('click');
+    await flushPromises();
+    const input = w.find('.ex-in');
+    expect((input.element as HTMLInputElement).value).toBe('/data');
+    await input.setValue('/tmp/out');
+    await w.find('.tb.go').trigger('click');
+    await flushPromises();
+    const call = post.mock.calls.find((c) => c[0] === '/api/fs/extract');
+    expect(call?.[1]).toEqual({ path: '/data/demo.zip', dst: '/tmp/out' });
+    expect(w.text()).toContain('已解压 2 个文件');
+  });
+
+  it('压缩包内删除确认用不可恢复文案且不发 permanent 勾选项', async () => {
+    const arcPage: ListPage = {
+      path: '/data/demo.zip', page: 1, size: 500, total: 1, dirs: 0, files: 1, archive: true,
+      entries: [entry('readme.txt')],
+    };
+    const { w } = await mk(arcPage);
+    await w.findAllComponents(FileRow)[0].find('.chk').trigger('click');
+    await barBtn(w, '删除').trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('从压缩包中删除');
+    expect(w.find('.pm input').exists()).toBe(false);
+  });
+});

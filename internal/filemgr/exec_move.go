@@ -115,6 +115,9 @@ func (s *Service) moveMany(ctx context.Context, srcs []string, dstDir string, re
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	if handled, n, err := s.moveManyArchive(ctx, srcs, dstDir, report, resumed); handled {
+		return n, err
+	}
 	dstDirReal, err := s.resolveDstDir(dstDir)
 	if err != nil {
 		return 0, err

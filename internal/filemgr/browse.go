@@ -58,8 +58,11 @@ type Entry struct {
 	MTime int64 `json:"mtime"`
 	// Mode 走 fs.FileMode 的 String 形态（"-rw-r--r--"）：属性对话框
 	// 直接显示，chmod 是 M6 之后的事，这里先只读。
-	MIME string `json:"mime"` // 按扩展名粗判，只用于挑图标
+	MIME string `json:"mime"` // 按内容识别，用于挑图标/预览
 	Mode string `json:"mode"`
+	// IsArchive 表示这是一个可进入浏览的压缩包文件（目前支持 ZIP）。
+	// 前端据此把点击行为从“查看/提示”改成“进入虚拟目录”。
+	IsArchive bool `json:"is_archive,omitempty"`
 }
 
 // ListPage 一页列表。Path 回显解析后的绝对路径：前端面包屑用它，
@@ -74,6 +77,9 @@ type ListPage struct {
 	Dirs    int     `json:"dirs"`
 	Files   int     `json:"files"`
 	Entries []Entry `json:"entries"`
+	// Archive 表示当前列表来自压缩包内部（虚拟目录）。前端据此禁止
+	// 上传等不适用于压缩包的操作，并调整删除确认文案。
+	Archive bool `json:"archive,omitempty"`
 }
 
 // ListOptions 列举参数。零值 = 默认页、按名称、不显示隐藏。
@@ -182,7 +188,9 @@ func List(ctx context.Context, dir string, opts ListOptions) (ListPage, error) {
 	}
 	entries := make([]Entry, 0, len(pageRows))
 	for _, r := range pageRows {
-		entries = append(entries, r.entry())
+		e := r.entry()
+		e.IsArchive = !r.isDir && (baseMediaType(r.mime) == "application/zip" || strings.EqualFold(filepath.Ext(r.name), ".zip"))
+		entries = append(entries, e)
 	}
 	return ListPage{Path: full, Page: page, Size: size, Total: total, Dirs: dirs, Files: files, Entries: entries}, nil
 }

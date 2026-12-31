@@ -52,6 +52,11 @@ func (s *Service) Stat(ctx context.Context, p string) (Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return Entry{}, err
 	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return Entry{}, aerr
+	} else if ok && vp.inner != "" {
+		return s.statArchiveEntry(ctx, vp)
+	}
 	dir, base, err := SplitResolved(p)
 	if err != nil {
 		return Entry{}, err
@@ -73,6 +78,7 @@ func (s *Service) Stat(ctx context.Context, p string) (Entry, error) {
 	}
 	e.Name = filepath.Base(full)
 	e.Path = full
+	e.IsArchive = !e.IsDir && (baseMediaType(e.MIME) == "application/zip" || strings.EqualFold(filepath.Ext(e.Name), ".zip"))
 	return e, nil
 }
 
@@ -85,6 +91,11 @@ func (s *Service) Stat(ctx context.Context, p string) (Entry, error) {
 func (s *Service) Mkdir(ctx context.Context, p string) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if vp, ok, aerr := s.archivePathOf(p); aerr != nil {
+		return aerr
+	} else if ok && vp.inner != "" {
+		return s.mkdirArchive(ctx, vp)
 	}
 	full, err := AbsClean(p)
 	if err != nil {
@@ -126,6 +137,20 @@ func (s *Service) Mkdir(ctx context.Context, p string) error {
 func (s *Service) Rename(ctx context.Context, from, to string) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	vf, okf, errf := s.archivePathOf(from)
+	if errf != nil {
+		return errf
+	}
+	vt, okt, errt := s.archivePathOf(to)
+	if errt != nil {
+		return errt
+	}
+	if (okf && vf.inner != "") || (okt && vt.inner != "") {
+		if !(okf && vf.inner != "" && okt && vt.inner != "") {
+			return fmt.Errorf("%w: 不支持压缩包内外的重命名，请用剪切/粘贴", ErrBadPath)
+		}
+		return s.renameArchive(ctx, vf, vt)
 	}
 	srcDir, srcBase, err := SplitResolved(from)
 	if err != nil {

@@ -26,7 +26,7 @@
 }
 .dlg .inp {
   width: 100%;
-  background: var(--card-2);
+  background-color: var(--card-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 9px 10px;
@@ -39,6 +39,9 @@
 /* 聚焦时给一道主色描边：没有它，光标在哪个框里只能靠那条眨眼线找。 */
 .dlg .inp:focus {
   border-color: var(--accent);
+}
+.dlg select.inp {
+  padding-right: 28px;
 }
 .dlg textarea.inp {
   resize: none;

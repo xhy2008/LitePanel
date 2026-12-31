@@ -15,7 +15,7 @@ import type { MenuItem } from '../components/files/ContextMenu.vue';
 import { useFilesStore } from '../stores/files';
 import { useUploadsStore } from '../stores/uploads';
 import { useFsJobsStore } from '../stores/fsJobs';
-import { dirSize, downloadUrl, zipUrl, joinPath, sizeLabel, typeLabel, previewKind, previewVerb } from '../api/files';
+import { dirSize, downloadUrl, extractArchive, zipUrl, joinPath, sizeLabel, typeLabel, previewKind, previewVerb } from '../api/files';
 import type { FsEntry, PreviewKind, SortKey } from '../api/files';
 import type { JobRow } from '../api/fsJobs';
 import type { ConflictPolicy } from '../api/upload';
@@ -48,7 +48,7 @@ onMounted(() => {
 const rootPaths = computed(() => store.roots.map((r) => r.path));
 
 function onRowOpen(e: FsEntry) {
-  if (e.is_dir) {
+  if (e.is_dir || e.is_archive) {
     void store.open(joinPath(store.dir, e.name));
     return;
   }
@@ -134,11 +134,11 @@ function openMenu(e: FsEntry | null, x: number, y: number) {
   }
   menu.value = {
     items: menuItemsFor({
-      entry: e ? { name: e.name, is_dir: e.is_dir } : null,
+      entry: e ? { name: e.name, is_dir: e.is_dir, is_archive: e.is_archive } : null,
       selectedCount,
       hasClip: store.canPaste,
       multi: selectedCount > 1,
-      canOpenTerminal: true,
+      canOpenTerminal: !store.archive,
       preview: e ? previewKind(e) : null,
     }),
     x,
@@ -162,7 +162,10 @@ async function onPick(key: string) {
   menu.value = null;
   switch (key) {
     case 'open':
-      if (t?.is_dir) void store.open(joinPath(store.dir, t.name));
+      if (t && (t.is_dir || t.is_archive)) void store.open(joinPath(store.dir, t.name));
+      break;
+    case 'extract':
+      if (t && t.is_archive) openExtract(t);
       break;
     case 'view':
       if (t && !t.is_dir) openViewer(t);
@@ -283,6 +286,46 @@ function mtimeFull(epochSec: number): string {
 }
 
 // ---- 新建 / 重命名 / 删除确认 ----
+
+// 解压缩对话框：默认输出到当前目录，用户可以改成任意绝对路径。
+const extractOpen = ref(false);
+const extractTarget = ref<{ path: string; name: string; dst: string } | null>(null);
+const extractDst = ref('');
+const extractErr = ref('');
+const extracting = ref(false);
+
+function openExtract(e: FsEntry) {
+  extractTarget.value = { path: joinPath(store.dir, e.name), name: e.name, dst: store.dir };
+  extractDst.value = store.dir;
+  extractErr.value = '';
+  extractOpen.value = true;
+}
+
+function closeExtract() {
+  if (extracting.value) return;
+  extractOpen.value = false;
+  extractTarget.value = null;
+  extractErr.value = '';
+}
+
+async function submitExtract() {
+  const t = extractTarget.value;
+  const dst = extractDst.value.trim();
+  if (!t || !dst || extracting.value) return;
+  extracting.value = true;
+  extractErr.value = '';
+  try {
+    const res = await extractArchive(t.path, dst);
+    extractOpen.value = false;
+    extractTarget.value = null;
+    showHint(`已解压 ${res.files} 个文件到 ${dst}`);
+    void store.open(store.dir);
+  } catch (e) {
+    extractErr.value = (e as Error).message || '解压失败';
+  } finally {
+    extracting.value = false;
+  }
+}
 
 const mkdirOpen = ref(false);
 const mkdirName = ref('');
@@ -417,7 +460,7 @@ async function submitRename() {
 // 用户明确要求，或这个盘的回收站根本建不起来（只读盘）。
 function askDelete() {
   confirmDel.value = true;
-  permanentDel.value = store.trashUnwritable;
+  permanentDel.value = !store.archive && store.trashUnwritable;
 }
 
 async function confirmDeleteNow() {
@@ -549,7 +592,7 @@ onUnmounted(() => {
       <div class="tools">
         <button class="tb" @click="mkdirOpen = true"><AppIcon name="add" :size="15" />新建目录</button>
         <button class="tb" :disabled="!store.canPaste" @click="doPaste"><AppIcon name="paste" :size="15" />粘贴</button>
-        <button class="tb" @click="pickFiles"><AppIcon name="upload" :size="15" />上传</button>
+        <button class="tb" :disabled="store.archive" :title="store.archive ? '压缩包内暂不支持上传' : undefined" @click="pickFiles"><AppIcon name="upload" :size="15" />上传</button>
         <button class="tb" @click="trashOpen = true"><AppIcon name="trash" :size="15" />回收站</button>
       </div>
       <div class="tools2">
@@ -589,7 +632,7 @@ onUnmounted(() => {
       @scroll="onScroll"
       @contextmenu.prevent="onBgMenu"
     >
-      <UploadDropZone :dir="store.dir">
+      <UploadDropZone :dir="store.dir" :disabled="store.archive">
         <div v-if="store.loading" class="muted">加载中…</div>
         <div v-else-if="!store.entries.length" class="muted">空目录</div>
         <template v-else>
@@ -645,14 +688,40 @@ onUnmounted(() => {
     </Sheet>
 
     <Sheet v-if="confirmDel" title="删除" icon="trash" @close="confirmDel = false">
-      <p class="q">把 {{ store.selected.length }} 项移入回收站？回收站里的文件保留 3 天。</p>
-      <p v-if="store.trashUnwritable" class="q w">
-        这个目录所在的盘建不了回收站（只读或不可写），只能永久删除。
-      </p>
-      <label class="pm"><input v-model="permanentDel" type="checkbox" />不进回收站，直接永久删除（不可恢复）</label>
+      <template v-if="store.archive">
+        <p class="q">从压缩包中删除这 {{ store.selected.length }} 项？此操作会直接改写压缩包，不可恢复。</p>
+      </template>
+      <template v-else>
+        <p class="q">把 {{ store.selected.length }} 项移入回收站？回收站里的文件保留 3 天。</p>
+        <p v-if="store.trashUnwritable" class="q w">
+          这个目录所在的盘建不了回收站（只读或不可写），只能永久删除。
+        </p>
+        <label class="pm"><input v-model="permanentDel" type="checkbox" />不进回收站，直接永久删除（不可恢复）</label>
+      </template>
       <template #footer>
         <button class="tb" @click="confirmDel = false">取消</button>
-        <button class="tb d go" @click="confirmDeleteNow">{{ permanentDel ? '确认永久删除' : '移入回收站' }}</button>
+        <button class="tb d go" @click="confirmDeleteNow">{{ store.archive ? '确认删除' : permanentDel ? '确认永久删除' : '移入回收站' }}</button>
+      </template>
+    </Sheet>
+
+    <Sheet v-if="extractOpen && extractTarget" title="解压缩" icon="unzip" @close="closeExtract">
+      <p class="q">将 {{ extractTarget.name }} 解压到：</p>
+      <input
+        v-model="extractDst"
+        class="fi ex-in"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        placeholder="/path/to/output"
+        @keydown.enter="submitExtract"
+      />
+      <p class="q ex-hint">目录必须已存在；遇到同名文件会报错，不会覆盖已有文件。</p>
+      <p v-if="extractErr" class="er">{{ extractErr }}</p>
+      <template #footer>
+        <button class="tb" :disabled="extracting" @click="closeExtract">取消</button>
+        <button class="tb go" :disabled="!extractDst.trim() || extracting" @click="submitExtract">
+          {{ extracting ? '解压中…' : '开始解压' }}
+        </button>
       </template>
     </Sheet>
 
@@ -756,12 +825,12 @@ onUnmounted(() => {
   color: #fff;
 }
 .sb {
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text-dim);
   border: 1px solid var(--border);
   border-radius: 5px;
   font-size: 11px;
-  padding: 5px 6px;
+  padding: 5px 24px 5px 6px;
 }
 .roots {
   display: flex;
@@ -887,7 +956,7 @@ onUnmounted(() => {
 }
 .fi {
   width: 100%;
-  background: var(--bg);
+  background-color: var(--card-2);
   border: 1px solid var(--border);
   border-radius: 5px;
   color: var(--text);
@@ -921,5 +990,15 @@ onUnmounted(() => {
   color: var(--text-dim);
   padding: 3px 0;
   word-break: break-all;
+}
+.ex-in {
+  margin-top: 8px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.ex-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-mute);
 }
 </style>

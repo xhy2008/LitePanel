@@ -110,6 +110,11 @@ type Service struct {
 	// HLS 时长探测内存缓存（键：路径+mtime+大小）。见 hls.go。
 	hlsMetaMu sync.Mutex
 	hlsMeta   map[string]hlsMetaEntry
+
+	// archiveMu 串行化压缩包改写（同一时刻只允许一个 rewrite，避免两个
+	// 操作互相覆盖中央目录）。所有压缩包修改都在它保护下做“临时文件+
+	// 原子 rename”，读操作不需要这把锁（读到旧文件或新文件都完整）。
+	archiveMu sync.Mutex
 }
 
 // Options 是装配参数。零值可用（procDir 默认 "/proc"）。
@@ -316,6 +321,14 @@ func (s *Service) ProcDir() string { return s.procDir }
 // 而列举行为与 procDir 这类装配参数毫无关系，造出来的 Service 只是在
 // 给测试加噪音。包装一行，代价远小于那批测试的可读性收益。
 func (s *Service) List(ctx context.Context, dir string, opts ListOptions) (ListPage, error) {
+	if err := ctx.Err(); err != nil {
+		return ListPage{}, err
+	}
+	if vp, ok, aerr := s.archivePathOf(dir); aerr != nil {
+		return ListPage{}, aerr
+	} else if ok {
+		return s.listArchive(ctx, vp, opts)
+	}
 	return List(ctx, dir, opts)
 }
 

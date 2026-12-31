@@ -297,21 +297,21 @@ async function doClear() {
   margin: 0 auto;
 }
 .dl-alert {
-  background: #3a2410;
-  border: 1px solid #6b4a1f;
-  color: #f0c674;
+  background: rgba(245, 166, 35, 0.1);
+  border: 1px solid rgba(245, 166, 35, 0.35);
+  color: var(--warn);
   border-radius: 8px;
   padding: 9px 12px;
   font-size: 13px;
   margin-bottom: 12px;
 }
 .dl-err {
-  color: #ff7a7a;
+  color: var(--err);
   font-size: 13px;
   margin: 6px 0;
 }
 .dl-hint {
-  color: #8a8a9a;
+  color: var(--text-mute);
   font-size: 13px;
 }
 .dl-top {
@@ -327,11 +327,11 @@ async function doClear() {
   gap: 2px;
 }
 .dl-speed {
-  color: #7fe0a6;
+  color: var(--ok);
   font-size: 14px;
 }
 .dl-counts {
-  color: #8a8a9a;
+  color: var(--text-dim);
   font-size: 12px;
 }
 .dl-sec {
@@ -339,7 +339,7 @@ async function doClear() {
 }
 .dl-sec h3 {
   font-size: 13px;
-  color: #b9b9c7;
+  color: var(--text-dim);
   margin: 0 0 8px;
   cursor: default;
 }
@@ -347,11 +347,11 @@ async function doClear() {
   cursor: pointer;
 }
 .dl-caret {
-  color: #6a6a7a;
+  color: var(--text-mute);
 }
 .dl-row {
-  background: #16161d;
-  border: 1px solid #23232d;
+  background: var(--card);
+  border: 1px solid var(--border-soft);
   border-radius: 8px;
   padding: 9px 11px;
   margin-bottom: 8px;
@@ -364,29 +364,29 @@ async function doClear() {
 }
 .dl-name {
   font-size: 13px;
-  color: #e6e6f0;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .dl-meta {
   font-size: 12px;
-  color: #8a8a9a;
+  color: var(--text-dim);
   white-space: nowrap;
 }
 .dl-bar {
   height: 5px;
-  background: #22222c;
+  background: var(--card-2);
   border-radius: 3px;
   margin: 7px 0 5px;
   overflow: hidden;
 }
 .dl-fill {
   height: 100%;
-  background: #2b7fd7;
+  background: var(--info);
   border-radius: 3px;
   transition: width 0.4s;
 }
 .dl-fill.pause {
-  background: #6a6a7a;
+  background: var(--text-mute);
 }
 .dl-r2 {
   display: flex;
@@ -394,22 +394,22 @@ async function doClear() {
   align-items: center;
   gap: 10px;
   font-size: 12px;
-  color: #8a8a9a;
+  color: var(--text-dim);
 }
 .dl-acts {
   display: flex;
   gap: 6px;
 }
 .dl-rerr {
-  color: #ff9a9a;
+  color: var(--err);
   font-size: 12px;
   margin: 5px 0 0;
   overflow-wrap: anywhere;
 }
 .dl-btn {
-  background: #22222c;
-  color: #d6d6e2;
-  border: 1px solid #2f2f3b;
+  background: var(--card-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
   border-radius: 7px;
   padding: 6px 12px;
   font-size: 13px;
@@ -420,14 +420,14 @@ async function doClear() {
   font-size: 12px;
 }
 .dl-btn.primary {
-  background: #2b5bd7;
-  border-color: #2b5bd7;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 .dl-btn.danger {
-  background: #7a2430;
-  border-color: #7a2430;
-  color: #fff;
+  background: rgba(255, 77, 79, 0.14);
+  border-color: rgba(255, 77, 79, 0.4);
+  color: var(--err);
 }
 .dl-btn:disabled {
   opacity: 0.5;
@@ -436,7 +436,7 @@ async function doClear() {
 .dl-f {
   display: block;
   font-size: 13px;
-  color: #b9b9c7;
+  color: var(--text-dim);
   margin-bottom: 10px;
 }
 .dl-f input,
@@ -444,10 +444,10 @@ async function doClear() {
   display: block;
   width: 100%;
   margin-top: 4px;
-  background: #101016;
-  border: 1px solid #2a2a36;
-  color: #e6e6f0;
-  border-radius: 7px;
+  background-color: var(--card-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius-sm);
   padding: 7px 9px;
   font-size: 13px;
   font-family: inherit;
@@ -458,6 +458,6 @@ async function doClear() {
   gap: 7px;
   align-items: flex-start;
   font-size: 12px;
-  color: #b9b9c7;
+  color: var(--text-dim);
 }
 </style>
